@@ -27,3 +27,8 @@ GLAZE-AGENT-INSTRUCTIONS.md
 # Swift sidecar build artifacts
 native/*/.build/
 main/glaze-swift.d.ts
+
+# Native macOS app build output
+macos/.build/
+macos/build/
+macos/.swiftpm/
