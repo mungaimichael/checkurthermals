@@ -39,7 +39,7 @@ The app is built with [Glaze](https://glaze.app), which provides the native wind
 ## Permissions
 
 - **Monitoring needs no permissions.** No password, and no Accessibility, Screen Recording or Full Disk Access prompts.
-- **Fan control asks for your administrator password once**, when you click **Install Helper…** in **Settings → Fan control**. That installs the helper service:
+- **Fan control asks for your administrator password once**, when you click **Install Helper…**, either on the welcome screen shown at first launch or later in **Settings → Fan control**. You can skip it and still use everything else. That installs the helper service:
   - `/Library/PrivilegedHelperTools/app.checkurthermals.fanhelper`
   - `/Library/LaunchDaemons/app.checkurthermals.fanhelper.plist`
   - a socket at `/var/run/app.checkurthermals.fanhelper.sock` that only your user account can use
