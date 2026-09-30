@@ -51,9 +51,10 @@ private struct SMCKeyData {
 }
 
 /// Fan telemetry still lives in the SMC on every Mac that has fans.
-/// Reading keys needs no elevated privileges; only writing does.
+/// Reading keys needs no elevated privileges; only writing does (see FanDaemon.swift).
 final class SMCReader {
   private static let readKeySelector: UInt8 = 5
+  private static let writeKeySelector: UInt8 = 6
   private static let getKeyInfoSelector: UInt8 = 9
   private static let structMethod: UInt32 = 2
 
@@ -98,7 +99,63 @@ final class SMCReader {
     return readings
   }
 
-  private func readDouble(_ key: String) -> Double? {
+  func hasKey(_ key: String) -> Bool {
+    read(key: key) != nil
+  }
+
+  /// Writes a numeric value using the key's own SMC type. Requires root.
+  @discardableResult
+  func writeDouble(_ key: String, _ value: Double) -> Bool {
+    guard value.isFinite else { return false }
+
+    var input = SMCKeyData()
+    var output = SMCKeyData()
+    input.key = fourCharCode(key)
+    input.data8 = Self.getKeyInfoSelector
+    guard call(&input, &output) else { return false }
+    let info = output.keyInfo
+    guard info.dataSize > 0, info.dataSize <= 32 else { return false }
+
+    var raw = [UInt8](repeating: 0, count: 32)
+    switch fourCharString(info.dataType) {
+    case "flt ":
+      let bits = Float(value).bitPattern
+      raw[0] = UInt8(bits & 0xff)
+      raw[1] = UInt8((bits >> 8) & 0xff)
+      raw[2] = UInt8((bits >> 16) & 0xff)
+      raw[3] = UInt8((bits >> 24) & 0xff)
+    case "fpe2":
+      let fixed = UInt16(clamping: Int(max(0, value))) << 2
+      raw[0] = UInt8(fixed >> 8)
+      raw[1] = UInt8(fixed & 0xff)
+    case "ui8 ", "ui8":
+      raw[0] = UInt8(clamping: Int(value))
+    case "ui16":
+      let number = UInt16(clamping: Int(value))
+      raw[0] = UInt8(number >> 8)
+      raw[1] = UInt8(number & 0xff)
+    case "ui32":
+      let number = UInt32(clamping: Int(value))
+      raw[0] = UInt8(number >> 24)
+      raw[1] = UInt8((number >> 16) & 0xff)
+      raw[2] = UInt8((number >> 8) & 0xff)
+      raw[3] = UInt8(number & 0xff)
+    default:
+      return false
+    }
+
+    input = SMCKeyData()
+    output = SMCKeyData()
+    input.key = fourCharCode(key)
+    input.keyInfo = info
+    input.data8 = Self.writeKeySelector
+    withUnsafeMutableBytes(of: &input.bytes) { buffer in
+      for index in 0..<buffer.count { buffer[index] = raw[index] }
+    }
+    return call(&input, &output)
+  }
+
+  func readDouble(_ key: String) -> Double? {
     guard let (info, bytes) = read(key: key) else { return nil }
     let raw = withUnsafeBytes(of: bytes) { Array($0) }
     let size = Int(info.dataSize)

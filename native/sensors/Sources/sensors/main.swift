@@ -9,6 +9,11 @@ func argumentValue(_ flag: String) -> String? {
   return arguments[index + 1]
 }
 
+// Root fan-control service installed as a LaunchDaemon; never returns.
+if arguments.contains("--fan-daemon") {
+  runFanDaemon(allowedUid: argumentValue("--allowed-uid").flatMap { uid_t($0) } ?? 0)
+}
+
 let monitor = Monitor()
 
 if arguments.contains("--info") {
