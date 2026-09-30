@@ -1,0 +1,257 @@
+import SwiftUI
+
+/// Editable fan curve: five draggable points mapping temperature to a share of
+/// each fan's speed range, with a live marker at the temperature being followed.
+/// Points are also keyboard adjustable once clicked (↑↓ speed, ←→ temperature,
+/// hold Shift for fine steps).
+struct FanCurveEditor: View {
+  let curve: [FanCurvePoint]
+  /// Temperature being followed, in °C.
+  let liveTemp: Double?
+  let unit: TemperatureUnit
+  let commit: ([FanCurvePoint]) -> Void
+
+  @State private var draft: [FanCurvePoint]?
+  @State private var dragging: Int?
+  @State private var dragOrigin: FanCurvePoint?
+  @FocusState private var focused: Int?
+  @Environment(\.self) private var environment
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private static let height: CGFloat = 172
+  private static let coordinateSpace = "fan-curve"
+
+  init(
+    curve: [FanCurvePoint], liveTemp: Double?, unit: TemperatureUnit,
+    commit: @escaping ([FanCurvePoint]) -> Void
+  ) {
+    self.curve = curve
+    self.liveTemp = liveTemp
+    self.unit = unit
+    self.commit = commit
+  }
+
+  var body: some View {
+    let points = draft ?? curve
+
+    GeometryReader { geometry in
+      let layout = CurveLayout(size: geometry.size)
+
+      ZStack(alignment: .topLeading) {
+        Canvas { context, size in
+          drawChart(in: &context, layout: CurveLayout(size: size), points: points)
+        }
+
+        if let temp = liveTemp.map({ clamp($0, FanCurve.minTemp, FanCurve.maxTemp) }) {
+          liveMarker(temp: temp, points: points, layout: layout)
+        }
+
+        ForEach(points.indices, id: \.self) { index in
+          handle(index: index, point: points[index], layout: layout)
+        }
+      }
+      .coordinateSpace(name: Self.coordinateSpace)
+    }
+    .frame(height: Self.height)
+    // Drop the draft once the saved curve catches up (or changes elsewhere).
+    .onChange(of: curve) { _, _ in
+      if dragging == nil { draft = nil }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Fan curve")
+  }
+
+  // MARK: Live marker
+
+  @ViewBuilder
+  private func liveMarker(temp: Double, points: [FanCurvePoint], layout: CurveLayout) -> some View {
+    let x = layout.x(temp)
+    let y = layout.y(FanCurve.percent(points, at: temp))
+    let fraction = (temp - FanCurve.minTemp) / (FanCurve.maxTemp - FanCurve.minTemp)
+    let animation: Animation? = reduceMotion ? nil : .smooth(duration: 0.6)
+
+    VerticalLine()
+      .stroke(Palette.fg40, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+      .frame(width: 1, height: layout.plotHeight)
+      .position(x: x, y: CurveLayout.padTop + layout.plotHeight / 2)
+      .animation(animation, value: temp)
+      .allowsHitTesting(false)
+
+    Circle()
+      .fill(dialColor(fraction, in: environment))
+      .overlay(Circle().stroke(Palette.dialKnob, lineWidth: 1.5))
+      .frame(width: 8, height: 8)
+      .position(x: x, y: y)
+      .animation(animation, value: temp)
+      .allowsHitTesting(false)
+  }
+
+  // MARK: Handles
+
+  private func handle(index: Int, point: FanCurvePoint, layout: CurveLayout) -> some View {
+    let active = dragging == index || focused == index
+
+    return ZStack {
+      Circle()
+        .fill(Palette.dialKnob)
+        .shadow(color: .black.opacity(0.3), radius: 1.5, x: 0, y: 1)
+        .overlay(Circle().stroke(Color.accentColor, lineWidth: active ? 2 : 0))
+        .frame(width: active ? 15 : 13, height: active ? 15 : 13)
+    }
+    .frame(width: 28, height: 28)
+    .contentShape(Rectangle())
+    .gesture(
+      DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.coordinateSpace))
+        .onChanged { value in
+          // Move relative to where the point started, so a plain click (to focus it
+          // for the arrow keys) never makes it jump to the pointer.
+          let base = draft ?? curve
+          guard base.indices.contains(index) else { return }
+          let origin = dragOrigin ?? base[index]
+          if dragOrigin == nil {
+            dragOrigin = origin
+            dragging = index
+            focused = index
+          }
+          draft = FanCurve.move(
+            base,
+            index: index,
+            temp: layout.temp(layout.x(origin.temp) + value.translation.width),
+            percent: layout.percent(layout.y(origin.percent) + value.translation.height))
+        }
+        .onEnded { _ in
+          dragging = nil
+          dragOrigin = nil
+          if let draft, draft != curve { commit(draft) }
+        }
+    )
+    .focusable()
+    .focusEffectDisabled()
+    .focused($focused, equals: index)
+    .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+      nudge(index: index, key: press.key, fine: press.modifiers.contains(.shift))
+      return .handled
+    }
+    .help("\(Format.percent(point.percent))% at \(Format.temperature(point.temp, unit))")
+    .accessibilityLabel(
+      "Point \(index + 1): \(Format.percent(point.percent))% at \(Format.temperature(point.temp, unit))")
+    .position(x: layout.x(point.temp), y: layout.y(point.percent))
+  }
+
+  private func nudge(index: Int, key: KeyEquivalent, fine: Bool) {
+    let base = draft ?? curve
+    guard base.indices.contains(index) else { return }
+    let point = base[index]
+    let speedStep: Double = fine ? 1 : 5
+    let tempStep: Double = fine ? 1 : 5
+
+    var temp = point.temp
+    var percent = point.percent
+    if key == .upArrow { percent += speedStep }
+    if key == .downArrow { percent -= speedStep }
+    if key == .rightArrow { temp += tempStep }
+    if key == .leftArrow { temp -= tempStep }
+
+    let next = FanCurve.move(base, index: index, temp: temp, percent: percent)
+    draft = next
+    if next != curve { commit(next) }
+  }
+
+  // MARK: Chart
+
+  private func drawChart(in context: inout GraphicsContext, layout: CurveLayout, points: [FanCurvePoint]) {
+    let left = CurveLayout.padLeft
+    let right = layout.size.width - CurveLayout.padRight
+
+    // Grid and axis labels.
+    for percent in [0.0, 25, 50, 75, 100] {
+      let y = layout.y(percent)
+      var line = Path()
+      line.move(to: CGPoint(x: left, y: y))
+      line.addLine(to: CGPoint(x: right, y: y))
+      context.stroke(line, with: .color(percent == 0 ? Palette.fg20 : Palette.fg10), lineWidth: 1)
+
+      if percent.truncatingRemainder(dividingBy: 50) == 0 {
+        context.draw(
+          Text("\(Int(percent))%").font(.system(size: 10)).foregroundColor(.secondary),
+          at: CGPoint(x: left - 6, y: y),
+          anchor: .trailing)
+      }
+    }
+    for temp in [40.0, 60, 80, 100] {
+      context.draw(
+        Text(Format.temperature(temp, unit)).font(.system(size: 10)).foregroundColor(.secondary),
+        at: CGPoint(x: layout.x(temp), y: layout.size.height - 9),
+        anchor: temp == FanCurve.maxTemp ? .trailing : .center)
+    }
+
+    guard let first = points.first, let last = points.last else { return }
+
+    var curvePath = Path()
+    curvePath.move(to: CGPoint(x: layout.x(FanCurve.minTemp), y: layout.y(first.percent)))
+    for point in points {
+      curvePath.addLine(to: CGPoint(x: layout.x(point.temp), y: layout.y(point.percent)))
+    }
+    curvePath.addLine(to: CGPoint(x: layout.x(FanCurve.maxTemp), y: layout.y(last.percent)))
+
+    var area = curvePath
+    area.addLine(to: CGPoint(x: layout.x(FanCurve.maxTemp), y: layout.y(0)))
+    area.addLine(to: CGPoint(x: layout.x(FanCurve.minTemp), y: layout.y(0)))
+    area.closeSubpath()
+
+    context.fill(
+      area,
+      with: .linearGradient(
+        Gradient(colors: [Palette.dialMid.opacity(0.2), Palette.dialCool.opacity(0.02)]),
+        startPoint: CGPoint(x: 0, y: CurveLayout.padTop),
+        endPoint: CGPoint(x: 0, y: layout.y(0))))
+
+    context.stroke(
+      curvePath,
+      with: .linearGradient(
+        Gradient(colors: [Palette.dialCool, Palette.dialMid, Palette.dialHot]),
+        startPoint: CGPoint(x: left, y: 0),
+        endPoint: CGPoint(x: right, y: 0)),
+      style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+  }
+}
+
+/// Maps curve values to points in the editor's frame.
+private struct CurveLayout {
+  static let padLeft: CGFloat = 34
+  static let padRight: CGFloat = 10
+  static let padTop: CGFloat = 10
+  static let padBottom: CGFloat = 22
+
+  let size: CGSize
+
+  var plotWidth: CGFloat { max(1, size.width - Self.padLeft - Self.padRight) }
+  var plotHeight: CGFloat { max(1, size.height - Self.padTop - Self.padBottom) }
+
+  private var tempSpan: Double { FanCurve.maxTemp - FanCurve.minTemp }
+
+  func x(_ temp: Double) -> CGFloat {
+    Self.padLeft + CGFloat((temp - FanCurve.minTemp) / tempSpan) * plotWidth
+  }
+
+  func y(_ percent: Double) -> CGFloat {
+    Self.padTop + CGFloat(1 - percent / 100) * plotHeight
+  }
+
+  func temp(_ x: CGFloat) -> Double {
+    FanCurve.minTemp + Double((x - Self.padLeft) / plotWidth) * tempSpan
+  }
+
+  func percent(_ y: CGFloat) -> Double {
+    (1 - Double((y - Self.padTop) / plotHeight)) * 100
+  }
+}
+
+private struct VerticalLine: Shape {
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+    path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+    return path
+  }
+}
