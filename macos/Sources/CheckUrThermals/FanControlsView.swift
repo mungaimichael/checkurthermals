@@ -8,6 +8,17 @@ struct FanControlsView: View {
 
   @EnvironmentObject private var settingsStore: SettingsStore
   @EnvironmentObject private var fans: FanControlService
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  /// The mode whose controls are on screen. It trails the setting so the old
+  /// controls can fade out before the new ones ease in.
+  @State private var shownMode: FanMode?
+  @State private var controlsVisible = true
+
+  // Out quickly, resize smoothly, then ease the new controls in.
+  private static let fadeOut = Animation.easeIn(duration: 0.12)
+  private static let resize = Animation.smooth(duration: 0.38)
+  private static let fadeIn = Animation.smooth(duration: 0.34).delay(0.06)
 
   init(sample: Sample) {
     self.sample = sample
@@ -16,7 +27,7 @@ struct FanControlsView: View {
   var body: some View {
     let settings = settingsStore.settings
     let control = fans.state
-    let mode = settings.fanMode
+    let mode = shownMode ?? settings.fanMode
     let needsHelper = mode != .auto && control.helper != .ready
 
     VStack(alignment: .leading, spacing: 12) {
@@ -29,33 +40,64 @@ struct FanControlsView: View {
       .labelsHidden()
       .fixedSize()
 
-      Group {
-        if needsHelper {
-          HelperPrompt(control: control) { fans.installHelper() }
-        }
-        switch mode {
-        case .auto:
-          Text(
-            "macOS decides fan speed. Choose Manual or Curve to spin the fans up earlier and hold off thermal throttling under long loads."
-          )
-          .font(TextStyle.small)
-          .foregroundStyle(.tertiary)
-          .fixedSize(horizontal: false, vertical: true)
-        case .manual:
-          ManualFanControl(sample: sample, percent: settings.fanManualPercent) { value in
-            settingsStore.update { $0.fanManualPercent = value }
+      AnimatedHeight(animation: reduceMotion ? nil : Self.resize) {
+        VStack(alignment: .leading, spacing: 12) {
+          if needsHelper {
+            HelperPrompt(control: control) { fans.installHelper() }
           }
-        case .curve:
-          CurveFanControl(sample: sample, settings: settings, control: control) { curve in
-            settingsStore.update { $0.fanCurve = curve }
+          switch mode {
+          case .auto:
+            Text(
+              "macOS decides fan speed. Choose Manual or Curve to spin the fans up earlier and hold off thermal throttling under long loads."
+            )
+            .font(TextStyle.small)
+            .foregroundStyle(.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+          case .manual:
+            ManualFanControl(sample: sample, percent: settings.fanManualPercent) { value in
+              settingsStore.update { $0.fanManualPercent = value }
+            }
+          case .curve:
+            CurveFanControl(sample: sample, settings: settings, control: control) { curve in
+              settingsStore.update { $0.fanCurve = curve }
+            }
+          }
+          if !needsHelper, mode != .auto, let error = control.error {
+            Text(error).font(TextStyle.small).foregroundStyle(Palette.red)
           }
         }
-        if !needsHelper, mode != .auto, let error = control.error {
-          Text(error).font(TextStyle.small).foregroundStyle(Palette.red)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(controlsVisible ? 1 : 0)
+        .offset(y: controlsVisible ? 0 : 6)
       }
-      .transition(.opacity)
-      .animation(.easeOut(duration: 0.2), value: mode)
+    }
+    .onChange(of: settings.fanMode) { _, newMode in
+      show(newMode)
+    }
+  }
+
+  /// Fades the current controls out, swaps them while the card eases to its new
+  /// height, then eases the new controls in. Rapid switching just lands on the
+  /// latest mode.
+  private func show(_ newMode: FanMode) {
+    guard !reduceMotion else {
+      shownMode = newMode
+      controlsVisible = true
+      return
+    }
+
+    withAnimation(Self.fadeOut) {
+      controlsVisible = false
+    } completion: {
+      // Swap without transitions: old and new controls never share the layout.
+      var swap = Transaction()
+      swap.disablesAnimations = true
+      withTransaction(swap) {
+        shownMode = settingsStore.settings.fanMode
+      }
+      withAnimation(Self.fadeIn) {
+        controlsVisible = true
+      }
     }
   }
 }

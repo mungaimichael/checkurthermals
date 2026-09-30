@@ -54,6 +54,50 @@ extension View {
   }
 }
 
+// MARK: - Animated height
+
+private struct ContentHeightKey: PreferenceKey {
+  static let defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+
+/// Eases its own height to fit whatever content it holds, so swapping content
+/// resizes the surrounding card smoothly instead of snapping. The content itself
+/// is laid out at its natural height and revealed or trimmed by the moving edge.
+struct AnimatedHeight<Content: View>: View {
+  let animation: Animation?
+  let content: Content
+
+  @State private var height: CGFloat?
+
+  init(animation: Animation?, @ViewBuilder content: () -> Content) {
+    self.animation = animation
+    self.content = content()
+  }
+
+  var body: some View {
+    content
+      .fixedSize(horizontal: false, vertical: true)
+      .background {
+        GeometryReader { proxy in
+          Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+        }
+      }
+      .onPreferenceChange(ContentHeightKey.self) { measured in
+        guard measured > 0, measured != height else { return }
+        if height == nil || animation == nil {
+          height = measured
+        } else {
+          withAnimation(animation) { height = measured }
+        }
+      }
+      .frame(height: height, alignment: .top)
+      .clipped()
+  }
+}
+
 // MARK: - Section
 
 struct SectionCard<Content: View>: View {
