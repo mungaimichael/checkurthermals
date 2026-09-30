@@ -3,7 +3,7 @@
   "name": "checkurthermals",
   "version": "1.0.0",
   "productName": "CheckUrThermals",
-  "description": "Monitor Mac temps and system metrics",
+  "description": "Monitor Mac temps in real time, simply.",
   "iconDescription": "A system monitoring app for macOS that displays real-time temperature readings, CPU usage, and other hardware metrics from your Mac. Think of a vintage analog thermometer, retro LED displays, or classic system dashboard gauges with glowing readouts. Aesthetic: retro, nostalgic, 80s-90s computing style with warm colors and vintage design elements.",
   "private": true,
   "type": "module",
@@ -67,6 +67,6 @@
     "host": {
       "minVersion": "0.14.3.0"
     },
-    "updatedAt": 1790759908107
+    "updatedAt": 1790769944945
   }
 }

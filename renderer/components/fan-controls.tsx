@@ -13,7 +13,9 @@ import {
   Slider,
   Text,
 } from "@glaze/core/components";
+import { cn } from "@glaze/core/utils";
 
+import { useEnter } from "./dashboard";
 import { FanCurveEditor } from "./fan-curve";
 import { Swap } from "./motion";
 import {
@@ -36,6 +38,7 @@ import {
 } from "../lib/metrics";
 
 function HelperPrompt({ control }: { control: FanControlState }) {
+  const enter = useEnter(0);
   const busy = control.helper === "installing" || control.helper === "starting";
   const label =
     control.helper === "outdated"
@@ -45,7 +48,9 @@ function HelperPrompt({ control }: { control: FanControlState }) {
         : "Install Helper…";
 
   return (
-    <div className="motion-enter flex flex-col gap-2 rounded-control bg-control-subtle p-3">
+    <div
+      className={cn("flex flex-col gap-2 rounded-control bg-control-subtle p-3", enter.className)}
+    >
       <div className="flex items-center gap-2">
         <ShieldCheck className="size-4 shrink-0 text-secondary" />
         <Text variant="strong">One-time setup</Text>

@@ -30,6 +30,7 @@ import {
   useEnter,
 } from "../components/dashboard";
 import { FanControls } from "../components/fan-controls";
+import { OnboardingView } from "./onboarding-view";
 import { SpinningFan, Swap } from "../components/motion";
 import {
   aggregateSensors,
@@ -798,6 +799,10 @@ export function HomeView() {
   const unit = settings.temperatureUnit;
   const live = status.running && sample !== null;
 
+  // Hold off until saved settings arrive so returning users never see the welcome flash.
+  if (isLoading) return <div className="h-full" />;
+  if (!settings.onboardingComplete) return <OnboardingView />;
+
   return (
     <ScrollArea
       className="h-full"
@@ -823,7 +828,7 @@ export function HomeView() {
     >
       <div className="flex flex-col gap-4 px-5 pb-6">
         {status.error ? (
-          <Text color="red" className="motion-enter">
+          <Text color="red">
             {status.error}
           </Text>
         ) : null}

@@ -9,16 +9,34 @@ import { cn } from "@glaze/core/utils";
 
 import { canAnimate, useMountMotion } from "../lib/motion";
 
-function SwapItem({ animate, children }: { animate: boolean; children: ReactNode }) {
+function SwapItem({
+  animate,
+  className,
+  children,
+}: {
+  animate: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   const play = useMountMotion() && animate;
-  return <span className={cn("inline-flex min-w-0", play && "motion-swap")}>{children}</span>;
+  return (
+    <span className={cn("inline-flex min-w-0", play && "motion-swap", className)}>{children}</span>
+  );
 }
 
 /**
  * Cross-fades its content whenever `token` changes, like SwiftUI's
  * `.contentTransition(.opacity)` with a slight scale. The first render is static.
  */
-export function Swap({ token, children }: { token: string; children: ReactNode }) {
+export function Swap({
+  token,
+  className,
+  children,
+}: {
+  token: string;
+  className?: string;
+  children: ReactNode;
+}) {
   const [previous, setPrevious] = useState(token);
   const [changed, setChanged] = useState(false);
   if (token !== previous) {
@@ -27,7 +45,7 @@ export function Swap({ token, children }: { token: string; children: ReactNode }
   }
 
   return (
-    <SwapItem key={token} animate={changed}>
+    <SwapItem key={token} animate={changed} className={className}>
       {children}
     </SwapItem>
   );
@@ -37,7 +55,15 @@ export function Swap({ token, children }: { token: string; children: ReactNode }
  * Fan glyph whose rotation follows the fan: faster as it approaches max rpm,
  * easing to a stop when it switches off.
  */
-export function SpinningFan({ ratio, className }: { ratio: number; className?: string }) {
+export function SpinningFan({
+  ratio,
+  className,
+  iconClassName = "size-4",
+}: {
+  ratio: number;
+  className?: string;
+  iconClassName?: string;
+}) {
   const iconRef = useRef<HTMLSpanElement>(null);
   // Revolutions per second, deliberately far below the real fan so it never strobes.
   const targetSpeed = ratio <= 0 ? 0 : 0.35 + 1.4 * Math.min(1, ratio);
@@ -80,7 +106,7 @@ export function SpinningFan({ ratio, className }: { ratio: number; className?: s
 
   return (
     <span ref={iconRef} aria-hidden className={cn("inline-flex shrink-0", className)}>
-      <Fan className="size-4" />
+      <Fan className={iconClassName} />
     </span>
   );
 }

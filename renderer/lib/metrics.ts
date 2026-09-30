@@ -155,6 +155,7 @@ export interface AppSettings {
   fanMode: FanMode;
   fanManualPercent: number;
   fanCurve: FanCurvePoint[];
+  onboardingComplete: boolean;
 }
 
 export interface Bootstrap {
@@ -182,6 +183,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     { temp: 80, percent: 70 },
     { temp: 90, percent: 100 },
   ],
+  onboardingComplete: false,
 };
 
 function ipc() {

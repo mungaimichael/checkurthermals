@@ -38,6 +38,8 @@ export interface AppSettings {
   fanMode: FanMode;
   fanManualPercent: number;
   fanCurve: FanCurvePoint[];
+  /** Set once the first-run welcome and permission screens are dismissed. */
+  onboardingComplete: boolean;
 }
 
 export const FAN_CURVE_POINTS = 5;
@@ -62,6 +64,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fanMode: "auto",
   fanManualPercent: 50,
   fanCurve: DEFAULT_FAN_CURVE,
+  onboardingComplete: false,
 };
 
 const ALLOWED_INTERVALS = [500, 1000, 2000, 3000, 5000];
@@ -135,6 +138,9 @@ function coerce(raw: unknown, base: AppSettings): AppSettings {
   if (FAN_MODES.includes(input.fanMode as FanMode)) next.fanMode = input.fanMode as FanMode;
   if (typeof input.fanManualPercent === "number" && Number.isFinite(input.fanManualPercent)) {
     next.fanManualPercent = clamp(Math.round(input.fanManualPercent), 0, 100);
+  }
+  if (typeof input.onboardingComplete === "boolean") {
+    next.onboardingComplete = input.onboardingComplete;
   }
   if (input.fanCurve !== undefined) next.fanCurve = coerceFanCurve(input.fanCurve) ?? next.fanCurve;
 
