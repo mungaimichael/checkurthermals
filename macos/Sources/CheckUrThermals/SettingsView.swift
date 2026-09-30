@@ -1,0 +1,110 @@
+import SwiftUI
+import ThermalSensors
+
+struct SettingsView: View {
+  @EnvironmentObject private var settingsStore: SettingsStore
+  @EnvironmentObject private var sensors: SensorStore
+  @EnvironmentObject private var fans: FanControlService
+
+  private static func intervalLabel(_ milliseconds: Int) -> String {
+    switch milliseconds {
+    case 500: return "0.5 seconds"
+    case 1000: return "1 second"
+    default: return "\(milliseconds / 1000) seconds"
+    }
+  }
+
+  var body: some View {
+    let settings = settingsStore.settings
+    let control = fans.state
+
+    Form {
+      Section {
+        Picker("Appearance", selection: settingsStore.binding(\.appearance)) {
+          ForEach(Appearance.allCases, id: \.self) { appearance in
+            Text(appearance.label).tag(appearance)
+          }
+        }
+        .pickerStyle(.segmented)
+
+        Picker("Temperature unit", selection: settingsStore.binding(\.temperatureUnit)) {
+          ForEach(TemperatureUnit.allCases, id: \.self) { unit in
+            Text(unit.label).tag(unit)
+          }
+        }
+        .pickerStyle(.segmented)
+      } header: {
+        Text("Appearance")
+      } footer: {
+        Text("How the dashboard and menu bar panel look.")
+      }
+
+      Section {
+        Picker("Refresh interval", selection: settingsStore.binding(\.intervalMs)) {
+          ForEach(AppSettings.allowedIntervals, id: \.self) { milliseconds in
+            Text(Self.intervalLabel(milliseconds)).tag(milliseconds)
+          }
+        }
+      } header: {
+        Text("Sampling")
+      } footer: {
+        Text("How often the sensors are read.")
+      }
+
+      Section {
+        Toggle("Show in menu bar", isOn: settingsStore.binding(\.showMenuBarIcon))
+        Picker("Readout", selection: settingsStore.binding(\.menuBarMetric)) {
+          ForEach(MenuBarMetric.allCases, id: \.self) { metric in
+            Text(metric.label).tag(metric)
+          }
+        }
+        .disabled(!settings.showMenuBarIcon)
+      } header: {
+        Text("Menu bar")
+      } footer: {
+        Text("The readout beside the clock.")
+      }
+
+      if sensors.info?.hasFans == true {
+        Section {
+          LabeledContent {
+            if control.helper == .ready {
+              Button("Remove Helper…") { fans.uninstallHelper() }
+            } else {
+              Button(control.helper.isBusy ? "Installing…" : control.helper.installButtonTitle) {
+                fans.installHelper()
+              }
+              .disabled(control.helper.isBusy)
+            }
+          } label: {
+            Text("Helper")
+            Text(control.helper.settingsLabel)
+          }
+
+          if let error = control.error {
+            Text(error).font(TextStyle.small).foregroundStyle(Palette.red)
+          }
+        } header: {
+          Text("Fan control")
+        } footer: {
+          Text(
+            "Manual and Curve fan modes use a small helper with administrator rights. Fans return to automatic whenever the app quits."
+          )
+        }
+      }
+
+      if let info = sensors.info {
+        Section {
+          Text(
+            "\(info.chip) · \(info.osVersion) · \(info.sensorCount) thermal sensors. Readings come straight from the hardware counters powermetrics uses, with no administrator password."
+          )
+          .font(TextStyle.small)
+          .foregroundStyle(.secondary)
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .frame(width: 520)
+    .frame(minHeight: 480)
+  }
+}
