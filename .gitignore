@@ -1,34 +1,18 @@
-# Dependencies
-node_modules/
-
-# Agent context (auto-generated, not worth versioning)
-.glaze_memory/
-
-# App icons (binary, auto-generated)
-app-icon.*
-
-# OS files
+# macOS
 .DS_Store
-Thumbs.db
 
-# Logs
-*.log
-
-# Glaze agent temporary files
-tmp/*
-
-# Glaze-managed external-agent resources
-.claude/rules/
-.cursor/rules/
-GLAZE-APP-GUIDE.md
-GLAZE-AGENT-INSTRUCTIONS.md
-.glaze-runtime-context.md
-
-# Swift sidecar build artifacts
-native/*/.build/
-main/glaze-swift.d.ts
-
-# Native macOS app build output
+# Swift build output
 macos/.build/
 macos/build/
-macos/.swiftpm/
+.swiftpm/
+xcuserdata/
+DerivedData/
+
+# Left behind by the earlier Glaze build when this folder sits in a Glaze projects directory
+node_modules/
+.glaze_memory/
+.glaze-runtime-context.md
+GLAZE-APP-GUIDE.md
+GLAZE-AGENT-INSTRUCTIONS.md
+app-icon.*
+tmp/
