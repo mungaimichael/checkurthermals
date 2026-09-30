@@ -1,6 +1,6 @@
 # CheckUrThermals
 
-A macOS menu bar app and dashboard that shows your Apple silicon Mac's temperatures, power draw, clock speeds, fans and thermal throttling live. It reports the same numbers as `sudo powermetrics` without asking for a password, and it can optionally run your fans on a manual speed or a custom curve.
+A native macOS app that shows what your Apple silicon Mac's chip is doing, live: temperatures, power draw, clock speeds, fans and thermal throttling. It reports the same numbers as `sudo powermetrics` without asking for a password, keeps a live readout in the menu bar, and can optionally run your fans at a fixed speed or on a temperature curve.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -17,35 +17,69 @@ A macOS menu bar app and dashboard that shows your Apple silicon Mac's temperatu
 - **Power:** package, CPU, GPU, Neural Engine and memory power, in watts.
 - **Clocks and load:** per-cluster frequency, per-core load, and whether the P-cores or GPU are being held back.
 - **Throttling:** macOS thermal pressure level (the same value powermetrics reports), thermal state, Low Power Mode and time spent throttled.
-- **Fans:** rpm, min, max and target for each fan. You can leave them on Automatic, set a fixed Manual speed, or draw a temperature Curve (Quiet, Balanced and Cool presets).
+- **Fans:** rpm, min, max and target for each fan. Leave them on Automatic, set a fixed Manual speed, or draw a temperature Curve (Quiet, Balanced and Cool presets).
 - **Also:** memory, battery, disk and network activity.
 - **Menu bar:** a live readout next to the clock, with your choice of metric, and a dropdown panel with mini dials.
 
-## How it works
+## Install
 
+### Requirements
+
+- A Mac with Apple silicon (M1 or later) running macOS 14 Sonoma or later
+- Git
+- A Swift toolchain: Xcode 15 or later, or just the Command Line Tools:
+
+  ```sh
+  xcode-select --install
+  ```
+
+### Build and install
+
+```sh
+git clone https://github.com/mungaimichael/checkurthermals.git
+cd checkurthermals/macos
+./scripts/build-app.sh --install
 ```
-native/sensors (Swift)  ──JSON lines──▶  main/ (backend)  ──IPC──▶  renderer/ (React UI)
-  reads the hardware                     supervises the helper,     dashboard, menu bar
-                                         history, settings, fans    panel, settings
+
+This builds a release version, copies `CheckUrThermals.app` to `/Applications` and opens it. The first build takes a minute or two.
+
+To build without installing, run `./scripts/build-app.sh` on its own. The app lands in `macos/build/CheckUrThermals.app`, and you can open it from there.
+
+The script signs the app ad hoc for the Mac it was built on, so it opens without an "unidentified developer" warning. If you copy the built app to another Mac, macOS will block it there, so build it on each Mac instead.
+
+### First launch
+
+- A welcome screen explains what the app reads. Monitoring needs no permissions.
+- The menu bar readout keeps running after you close the dashboard. Reopen the dashboard from the menu bar panel (**Open Dashboard**), the Dock or Spotlight.
+- Fan control is optional. The welcome screen offers **Install Helper…**, or you can do it later in **Settings → Fan control**. See [Permissions](#permissions).
+
+### Update
+
+```sh
+cd checkurthermals
+git pull
+cd macos && ./scripts/build-app.sh --install
 ```
 
-- **`native/sensors/`:** a small Swift command-line helper bundled inside the app. It reads temperatures from the HID sensor hub, energy and clock counters from IOReport, fans from the SMC, and thermal pressure from macOS. It prints one JSON sample per interval. None of this needs root.
-- **`main/`:** the TypeScript backend. It starts the helper and restarts it if it exits, keeps the last 300 samples, stores settings, and runs the menu bar item and windows.
-- **`renderer/`:** the React + Tailwind interface: thermostat-style dials, sections, sparklines and the fan curve editor.
-- **Fan control (optional):** macOS only lets root change fan speeds, so the same helper can be installed as a small background service (a LaunchDaemon). The app sends it target speeds over a local socket. If the app quits, crashes or stops talking to it for 15 seconds, the service hands the fans back to macOS. At 95 °C and above, fans run at full speed regardless of the curve.
+If an update changes the fan helper, the app shows **Update Helper…** in Settings.
 
-The app is built with [Glaze](https://glaze.app), which provides the native window shell, menu bar support and build tooling.
+### Uninstall
+
+1. If you installed the fan helper, remove it in **Settings → Fan control → Remove Helper…**, or with the commands under [Permissions](#permissions).
+2. Quit the app and delete `/Applications/CheckUrThermals.app`.
+3. To also clear its settings, run `defaults delete app.checkurthermals`.
 
 ## Permissions
 
 - **Monitoring needs no permissions.** No password, and no Accessibility, Screen Recording or Full Disk Access prompts.
-- **Fan control asks for your administrator password once**, when you click **Install Helper…**, either on the welcome screen shown at first launch or later in **Settings → Fan control**. You can skip it and still use everything else. That installs the helper service:
+- **Fan control asks for your administrator password once**, when you click **Install Helper…**. You can skip it and still use everything else. It installs a small helper service:
   - `/Library/PrivilegedHelperTools/app.checkurthermals.fanhelper`
   - `/Library/LaunchDaemons/app.checkurthermals.fanhelper.plist`
   - a socket at `/var/run/app.checkurthermals.fanhelper.sock` that only your user account can use
 
-  macOS may show a "Background Items Added" notice. The service is listed under **System Settings → General → Login Items & Extensions**, and fan control stops working if you switch it off there.
-- **To remove the helper**, use **Settings → Fan control → Remove Helper…**, or run:
+  macOS may show a "Background Items Added" notice. The helper is listed under **System Settings → General → Login Items & Extensions**, and fan control stops working if you switch it off there.
+- **The fans are never left pinned.** The helper hands them back to macOS whenever the app quits, crashes or stops talking to it for 15 seconds. At 95 °C and above, the fans run at full speed regardless of your curve.
+- **To remove the helper by hand:**
 
   ```sh
   sudo launchctl bootout system/app.checkurthermals.fanhelper
@@ -53,36 +87,35 @@ The app is built with [Glaze](https://glaze.app), which provides the native wind
     /Library/PrivilegedHelperTools/app.checkurthermals.fanhelper
   ```
 
-## Requirements
+## Troubleshooting
 
-- A Mac with Apple silicon (M1 or later) running macOS 13 or later
-- [Glaze](https://glaze.app), installed and opened at least once
-- Xcode 16.3 or later, opened once and selected:
-  `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
+- **`xcrun: error: invalid active developer path` or `swift: command not found`:** install the Command Line Tools with `xcode-select --install`, then run the build again.
+- **The build fails with a Swift tools or SDK version error:** the package needs Swift 5.9 and the macOS 14 SDK or later. Update Xcode or the Command Line Tools in Software Update.
+- **No readout in the menu bar:** check **Settings → Menu bar → Show in menu bar**. On Macs with a notch, a full menu bar can hide it behind the camera housing; choosing **Icon only** as the readout takes up less space.
+- **The fan helper shows "Not responding":** click **Reinstall Helper…** in Settings, and make sure it's allowed under **Login Items & Extensions**. Its log is at `/Library/Logs/app.checkurthermals.fanhelper.log`.
 
-## Clone and run
-
-Glaze builds projects from its projects folder, so clone into `~/Glaze/<AppName>/sources`:
-
-```sh
-git clone https://github.com/mungaimichael/checkurthermals.git ~/Glaze/CheckUrThermals/sources
-cd ~/Glaze/CheckUrThermals/sources
-
-sh ./glaze-node.sh --npm install         # install dependencies with Glaze's bundled Node
-sh ./glaze-node.sh --npm run build       # build the Swift helper, backend and UI
-sh ./glaze-node.sh --npm run repackage   # (re)create the .app in /Applications/Glaze
-sh ./glaze-node.sh --npm run launch      # open it
-```
-
-If you have Node 24+ installed, `npm install` and `npm run build` / `repackage` / `launch` work the same way.
-
-To hide Glaze's floating agent button, uncheck **View → Show Glaze Agent Button**.
-
-## Project layout
+## How it works
 
 ```
-native/sensors/     Swift helper: sensors, SMC, IOReport, fan daemon
-main/               backend: services, IPC handlers, windows, menu bar
-renderer/           UI: dashboard (main/), menu bar panel (panel/), settings/
-docs/screenshots/   images used in this README
+ThermalSensors (Swift library)  ──samples──▶  SwiftUI app  ──socket──▶  fan helper (optional, root)
+  HID sensors, IOReport, SMC,                 dashboard, menu bar         sets fan speeds
+  system stats; no root needed                panel, settings
+```
+
+- **`macos/Sources/ThermalSensors/`:** reads temperatures from the HID sensor hub, energy and clock counters from IOReport, fans from the SMC, and thermal pressure from macOS. None of this needs root.
+- **`macos/Sources/CheckUrThermals/`:** the app. It samples on a background queue, keeps the last 300 samples, stores settings, and draws the dashboard, the menu bar readout and panel, Settings and the first-run screens.
+- **`macos/Sources/FanHelper/`:** macOS only lets root change fan speeds, so this small helper runs as a LaunchDaemon. The app sends it target speeds over a local socket.
+
+## Development
+
+Open `macos/Package.swift` in Xcode and run the **CheckUrThermals** scheme, or build from the command line with `swift build` in `macos/`. Use `./scripts/build-app.sh` whenever you need a real `.app` bundle, for example to test the fan helper install.
+
+```
+macos/Package.swift             Swift package: library, app and fan helper
+macos/Sources/ThermalSensors/   hardware readers
+macos/Sources/CheckUrThermals/  SwiftUI app
+macos/Sources/FanHelper/        root fan daemon
+macos/Resources/                Info.plist and app icon
+macos/scripts/build-app.sh      builds, signs and installs the .app
+docs/                           screenshots and plans
 ```
