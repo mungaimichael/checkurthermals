@@ -8,6 +8,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 
 import { appHandlers } from "./app.js";
+import { registerSensorHandlers } from "./sensors.js";
 import { getSettingsWindow, openSettingsWindow } from "../windows/settings-window.js";
 
 import { ipcMain, logger } from "@glaze/core/backend";
@@ -38,12 +39,8 @@ export function registerHandlers(): void {
     getSettingsWindow()?.close();
   });
 
-  logger.info("handlers", "✓ IPC handlers registered");
+  // Hardware metrics, preferences, and menu bar panel
+  registerSensorHandlers();
 
-  // TODO: Add more handlers here using ipcMain.handle()
-  // Example:
-  // ipcMain.handle('file:read', async (event, path) => {
-  //   const fs = await import('fs/promises');
-  //   return await fs.readFile(path, 'utf-8');
-  // });
+  logger.info("handlers", "✓ IPC handlers registered");
 }
