@@ -8,6 +8,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 
 import { appHandlers } from "./app.js";
+import { registerFanHandlers } from "./fans.js";
 import { registerSensorHandlers } from "./sensors.js";
 import { getSettingsWindow, openSettingsWindow } from "../windows/settings-window.js";
 
@@ -41,6 +42,7 @@ export function registerHandlers(): void {
 
   // Hardware metrics, preferences, and menu bar panel
   registerSensorHandlers();
+  registerFanHandlers();
 
   logger.info("handlers", "✓ IPC handlers registered");
 }

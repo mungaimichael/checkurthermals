@@ -9,6 +9,7 @@ import { registerHandlers } from "./handlers/index.js";
 import { createMainWindow, getMainWindow, showMainWindow } from "./windows/main-window.js";
 import { destroyMenuBar, initMenuBar } from "./windows/menubar-panel.js";
 import { openSettingsWindow } from "./windows/settings-window.js";
+import { initFanControl, shutdownFanControl } from "./services/fan-control-service.js";
 import { loadStaticInfo, startSensorStream, stopSensorStream } from "./services/sensor-service.js";
 import { getSettings } from "./services/settings-service.js";
 
@@ -61,7 +62,8 @@ app.on("activate", (hasVisibleWindows) => {
 });
 
 app.on("before-quit", () => {
-  logger.info("main", "App before-quit, stopping sensor stream");
+  logger.info("main", "App before-quit, returning fans to macOS and stopping sensor stream");
+  shutdownFanControl();
   stopSensorStream();
   destroyMenuBar();
 });
@@ -81,4 +83,5 @@ app.whenReady().then(async () => {
 
   void loadStaticInfo();
   startSensorStream(getSettings().intervalMs);
+  void initFanControl();
 });

@@ -147,6 +147,13 @@ let latest: Sample | null = null;
 let staticInfo: StaticInfo | null = null;
 let status: StreamStatus = { running: false, error: null };
 const history: HistoryPoint[] = [];
+const sampleListeners = new Set<(sample: Sample) => void>();
+
+/** Subscribes to every new sample; returns an unsubscribe function. */
+export function onSample(listener: (sample: Sample) => void): () => void {
+  sampleListeners.add(listener);
+  return () => sampleListeners.delete(listener);
+}
 
 export function getLatestSample(): Sample | null {
   return latest;
@@ -280,6 +287,7 @@ export function startSensorStream(intervalMs: number): void {
 
     ipcMain.broadcast("sensors:sample", sample);
     updateTrayReadout(sample);
+    for (const listener of sampleListeners) listener(sample);
   });
 }
 

@@ -21,6 +21,13 @@ export type MenuBarMetric =
   | "packagePower"
   | "fanRpm"
   | "memory";
+export type FanMode = "auto" | "manual" | "curve";
+
+/** One point of the fan curve: at `temp` °C, run at `percent` of each fan's min–max range. */
+export interface FanCurvePoint {
+  temp: number;
+  percent: number;
+}
 
 export interface AppSettings {
   intervalMs: number;
@@ -28,7 +35,23 @@ export interface AppSettings {
   appearance: Appearance;
   menuBarMetric: MenuBarMetric;
   showMenuBarIcon: boolean;
+  fanMode: FanMode;
+  fanManualPercent: number;
+  fanCurve: FanCurvePoint[];
 }
+
+export const FAN_CURVE_POINTS = 5;
+export const FAN_CURVE_MIN_TEMP = 30;
+export const FAN_CURVE_MAX_TEMP = 100;
+const FAN_CURVE_MIN_GAP = 2;
+
+export const DEFAULT_FAN_CURVE: FanCurvePoint[] = [
+  { temp: 40, percent: 0 },
+  { temp: 55, percent: 20 },
+  { temp: 70, percent: 45 },
+  { temp: 80, percent: 70 },
+  { temp: 90, percent: 100 },
+];
 
 export const DEFAULT_SETTINGS: AppSettings = {
   intervalMs: 1000,
@@ -36,6 +59,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   appearance: "light",
   menuBarMetric: "cpuTemp",
   showMenuBarIcon: true,
+  fanMode: "auto",
+  fanManualPercent: 50,
+  fanCurve: DEFAULT_FAN_CURVE,
 };
 
 const ALLOWED_INTERVALS = [500, 1000, 2000, 3000, 5000];
@@ -51,6 +77,36 @@ const MENU_BAR_METRICS: MenuBarMetric[] = [
   "fanRpm",
   "memory",
 ];
+const FAN_MODES: FanMode[] = ["auto", "manual", "curve"];
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
+}
+
+/** Sorted, evenly spaced, never-decreasing curve, or null if the input isn't a curve. */
+function coerceFanCurve(raw: unknown): FanCurvePoint[] | null {
+  if (!Array.isArray(raw) || raw.length !== FAN_CURVE_POINTS) return null;
+
+  const points: FanCurvePoint[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null) return null;
+    const { temp, percent } = entry as Record<string, unknown>;
+    if (typeof temp !== "number" || typeof percent !== "number") return null;
+    if (!Number.isFinite(temp) || !Number.isFinite(percent)) return null;
+    points.push({
+      temp: clamp(Math.round(temp), FAN_CURVE_MIN_TEMP, FAN_CURVE_MAX_TEMP),
+      percent: clamp(Math.round(percent), 0, 100),
+    });
+  }
+
+  points.sort((a, b) => a.temp - b.temp);
+  for (let index = 1; index < points.length; index += 1) {
+    points[index].temp = Math.max(points[index].temp, points[index - 1].temp + FAN_CURVE_MIN_GAP);
+    points[index].percent = Math.max(points[index].percent, points[index - 1].percent);
+  }
+  if (points[points.length - 1].temp > FAN_CURVE_MAX_TEMP) return null;
+  return points;
+}
 
 let cached: AppSettings | null = null;
 
@@ -76,6 +132,11 @@ function coerce(raw: unknown, base: AppSettings): AppSettings {
     next.menuBarMetric = input.menuBarMetric as MenuBarMetric;
   }
   if (typeof input.showMenuBarIcon === "boolean") next.showMenuBarIcon = input.showMenuBarIcon;
+  if (FAN_MODES.includes(input.fanMode as FanMode)) next.fanMode = input.fanMode as FanMode;
+  if (typeof input.fanManualPercent === "number" && Number.isFinite(input.fanManualPercent)) {
+    next.fanManualPercent = clamp(Math.round(input.fanManualPercent), 0, 100);
+  }
+  if (input.fanCurve !== undefined) next.fanCurve = coerceFanCurve(input.fanCurve) ?? next.fanCurve;
 
   return next;
 }

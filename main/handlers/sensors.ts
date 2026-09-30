@@ -12,6 +12,7 @@ import {
   loadStaticInfo,
   restartSensorStream,
 } from "../services/sensor-service.js";
+import { applyFanSettings } from "../services/fan-control-service.js";
 import { getSettings, updateSettings } from "../services/settings-service.js";
 import { hidePanel, syncMenuBarWithSettings } from "../windows/menubar-panel.js";
 import { showMainWindow } from "../windows/main-window.js";
@@ -43,6 +44,13 @@ export function registerSensorHandlers(): void {
     }
     if (next.showMenuBarIcon !== previous.showMenuBarIcon) {
       await syncMenuBarWithSettings();
+    }
+    if (
+      next.fanMode !== previous.fanMode ||
+      next.fanManualPercent !== previous.fanManualPercent ||
+      next.fanCurve !== previous.fanCurve
+    ) {
+      applyFanSettings();
     }
 
     return next;
