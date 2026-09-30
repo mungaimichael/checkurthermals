@@ -99,6 +99,39 @@
   }
 }
 
+/* Fan curve handles: grow slightly on hover and while dragged. */
+.curve-point {
+  cursor: grab;
+  outline: none;
+  stroke: var(--fg-20);
+  stroke-width: 0.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 150ms var(--ease-out-strong);
+}
+
+.curve-point[data-active="true"] {
+  cursor: grabbing;
+  transform: scale(1.2);
+}
+
+.curve-point:focus-visible {
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .curve-point:hover {
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .curve-point {
+    transition: none;
+  }
+}
+
 /* The menu bar panel sits on native popover material. */
 html.no-background,
 html.no-background body,

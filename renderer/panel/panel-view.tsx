@@ -30,12 +30,19 @@ import {
   toneColor,
   useMetrics,
   valueRange,
+  type FanMode,
   type TemperatureUnit,
 } from "../lib/metrics";
 
 function invoke(channel: string) {
   void window.glazeAPI.glaze.ipc.invoke(channel);
 }
+
+const FAN_MODE_LABEL: Record<FanMode, string> = {
+  auto: "",
+  manual: " · Manual",
+  curve: " · Curve",
+};
 
 function formatWholeNumber(value: number): string {
   return Math.round(value).toString();
@@ -152,7 +159,7 @@ export function PanelView() {
         <div className="flex flex-col gap-1.5 rounded-card bg-well p-3">
           <MetricRow label="Package power" value={`${formatWatts(sample?.power.package)} W`} />
           <MetricRow
-            label={fans.length > 1 ? "Fans" : "Fan"}
+            label={`${fans.length > 1 ? "Fans" : "Fan"}${FAN_MODE_LABEL[settings.fanMode]}`}
             value={fanRpm === null ? "None" : fanRpm < 1 ? "Off" : formatRpm(fanRpm)}
           />
           <MetricRow label="Thermal pressure" value={sample ? pressure.label : "--"} />

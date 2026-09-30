@@ -29,6 +29,7 @@ import {
   Subheading,
   useEnter,
 } from "../components/dashboard";
+import { FanControls } from "../components/fan-controls";
 import { SpinningFan, Swap } from "../components/motion";
 import {
   aggregateSensors,
@@ -55,6 +56,7 @@ import {
   useMetrics,
   valueRange,
   type FanReading,
+  type AppSettings,
   type HistoryPoint,
   type Sample,
   type StaticInfo,
@@ -365,10 +367,12 @@ function FanRow({ fan }: { fan: FanReading }) {
 function FansSection({
   sample,
   history,
+  settings,
   order,
 }: {
   sample: Sample | null;
   history: HistoryPoint[];
+  settings: AppSettings;
   order: number;
 }) {
   const fans = sample?.fans ?? [];
@@ -403,6 +407,7 @@ function FansSection({
       }
       meta={`${fans.length} fan${fans.length === 1 ? "" : "s"}`}
     >
+      <FanControls sample={sample} settings={settings} />
       {fans.map((fan) => (
         <FanRow key={fan.name} fan={fan} />
       ))}
@@ -850,7 +855,7 @@ export function HomeView() {
             <PowerSection sample={sample} history={history} order={5} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <FansSection sample={sample} history={history} order={3} />
+            <FansSection sample={sample} history={history} settings={settings} order={3} />
             <GraphicsSection
               sample={sample}
               info={info}

@@ -138,6 +138,13 @@ export type MenuBarMetric =
   | "packagePower"
   | "fanRpm"
   | "memory";
+export type FanMode = "auto" | "manual" | "curve";
+
+/** At `temp` °C, run at `percent` of each fan's min–max range. */
+export interface FanCurvePoint {
+  temp: number;
+  percent: number;
+}
 
 export interface AppSettings {
   intervalMs: number;
@@ -145,6 +152,9 @@ export interface AppSettings {
   appearance: Appearance;
   menuBarMetric: MenuBarMetric;
   showMenuBarIcon: boolean;
+  fanMode: FanMode;
+  fanManualPercent: number;
+  fanCurve: FanCurvePoint[];
 }
 
 export interface Bootstrap {
@@ -163,6 +173,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   appearance: "light",
   menuBarMetric: "cpuTemp",
   showMenuBarIcon: true,
+  fanMode: "auto",
+  fanManualPercent: 50,
+  fanCurve: [
+    { temp: 40, percent: 0 },
+    { temp: 55, percent: 20 },
+    { temp: 70, percent: 45 },
+    { temp: 80, percent: 70 },
+    { temp: 90, percent: 100 },
+  ],
 };
 
 function ipc() {
@@ -195,6 +214,129 @@ function toHistoryPoint(sample: Sample): HistoryPoint {
     fanRpm: sample.fans.length > 0 ? Math.max(...sample.fans.map((fan) => fan.rpm)) : null,
     throttled: isThrottled(sample),
   };
+}
+
+export function updateSettings(patch: Partial<AppSettings>): void {
+  void ipc().invoke("settings:update", patch);
+}
+
+// ── Fan control ───────────────────────────────────────────────────────
+
+export type FanHelperStatus =
+  | "unsupported"
+  | "notInstalled"
+  | "installing"
+  | "starting"
+  | "ready"
+  | "outdated"
+  | "error";
+
+export interface FanControlState {
+  helper: FanHelperStatus;
+  error: string | null;
+  controlTemp: number | null;
+  percent: number | null;
+  targets: number[];
+}
+
+const DEFAULT_FAN_CONTROL: FanControlState = {
+  helper: "notInstalled",
+  error: null,
+  controlTemp: null,
+  percent: null,
+  targets: [],
+};
+
+export const FAN_CURVE_RANGE = { min: 30, max: 100 };
+export const FAN_CURVE_MIN_GAP = 2;
+/** Above this the backend ignores the curve and runs the fans flat out. */
+export const FAN_SAFETY_TEMP = 95;
+
+export const FAN_CURVE_PRESETS: Array<{ name: string; curve: FanCurvePoint[] }> = [
+  {
+    name: "Quiet",
+    curve: [
+      { temp: 45, percent: 0 },
+      { temp: 62, percent: 10 },
+      { temp: 75, percent: 35 },
+      { temp: 85, percent: 65 },
+      { temp: 94, percent: 100 },
+    ],
+  },
+  { name: "Balanced", curve: DEFAULT_SETTINGS.fanCurve },
+  {
+    name: "Cool",
+    curve: [
+      { temp: 35, percent: 10 },
+      { temp: 50, percent: 35 },
+      { temp: 60, percent: 60 },
+      { temp: 70, percent: 85 },
+      { temp: 80, percent: 100 },
+    ],
+  },
+];
+
+export function sameCurve(a: FanCurvePoint[], b: FanCurvePoint[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((point, index) => point.temp === b[index].temp && point.percent === b[index].percent)
+  );
+}
+
+/** Linear interpolation along the curve, flat beyond its ends (mirrors the backend). */
+export function curvePercent(curve: FanCurvePoint[], temp: number): number {
+  if (curve.length === 0) return 100;
+  if (temp <= curve[0].temp) return curve[0].percent;
+  for (let index = 1; index < curve.length; index += 1) {
+    const previous = curve[index - 1];
+    const next = curve[index];
+    if (temp <= next.temp) {
+      const share = (temp - previous.temp) / (next.temp - previous.temp || 1);
+      return previous.percent + share * (next.percent - previous.percent);
+    }
+  }
+  return curve[curve.length - 1].percent;
+}
+
+/** The curve follows whichever of the CPU and GPU is hotter. */
+export function controlTemperature(sample: Sample | null): number | null {
+  if (!sample) return null;
+  const candidates = [sample.temps.cpuMax, sample.temps.cpu, sample.temps.gpu].filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value),
+  );
+  return candidates.length > 0 ? Math.max(...candidates) : null;
+}
+
+export function fanTargetRpm(fan: FanReading, percent: number): number {
+  return Math.round(fan.minRpm + ((fan.maxRpm - fan.minRpm) * percent) / 100);
+}
+
+export function useFanControl(): FanControlState {
+  const query = useQuery({
+    queryKey: ["fans", "state"],
+    queryFn: () => ipc().invoke<FanControlState>("fans:getState"),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  const [live, setLive] = useState<FanControlState | null>(null);
+
+  useEffect(
+    () =>
+      ipc().onNotification("fans:state", (params) => {
+        setLive(unwrap<FanControlState>(params));
+      }),
+    [],
+  );
+
+  return live ?? query.data ?? DEFAULT_FAN_CONTROL;
+}
+
+export function installFanHelper(): void {
+  void ipc().invoke("fans:installHelper");
+}
+
+export function uninstallFanHelper(): void {
+  void ipc().invoke("fans:uninstallHelper");
 }
 
 export interface MetricsState {

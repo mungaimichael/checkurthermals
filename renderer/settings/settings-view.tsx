@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import {
+  Button,
   Field,
   FieldSet,
   ScrollArea,
@@ -17,8 +18,12 @@ import {
 import { useTheme } from "@glaze/core/hooks";
 
 import {
+  installFanHelper,
+  uninstallFanHelper,
+  useFanControl,
   useMetrics,
-  type AppSettings,
+  updateSettings,
+  type FanHelperStatus,
   type Appearance,
   type MenuBarMetric,
   type TemperatureUnit,
@@ -43,13 +48,21 @@ const MENU_BAR_METRICS: Array<{ value: MenuBarMetric; label: string }> = [
   { value: "none", label: "Icon only" },
 ];
 
-function updateSettings(patch: Partial<AppSettings>) {
-  void window.glazeAPI.glaze.ipc.invoke("settings:update", patch);
-}
+const HELPER_STATUS: Record<FanHelperStatus, string> = {
+  unsupported: "Not needed",
+  notInstalled: "Not installed",
+  installing: "Installing…",
+  starting: "Starting…",
+  ready: "Installed",
+  outdated: "Needs update",
+  error: "Not responding",
+};
 
 export function SettingsView() {
   useTheme();
   const { settings, info } = useMetrics();
+  const fanControl = useFanControl();
+  const helperBusy = fanControl.helper === "installing" || fanControl.helper === "starting";
 
   // Close on Escape, unless an interactive element or a popover has focus.
   useEffect(() => {
@@ -153,6 +166,30 @@ export function SettingsView() {
             </Select>
           </Field>
         </FieldSet>
+
+        {info?.hasFans ? (
+          <FieldSet
+            title="Fan control"
+            description="Manual and Curve fan modes use a small helper with administrator rights. Fans return to automatic whenever the app quits."
+          >
+            <Field label="Helper" description={HELPER_STATUS[fanControl.helper]}>
+              {fanControl.helper === "ready" ? (
+                <Button size="small" onClick={uninstallFanHelper}>
+                  Remove Helper…
+                </Button>
+              ) : (
+                <Button size="small" disabled={helperBusy} onClick={installFanHelper}>
+                  {fanControl.helper === "outdated" ? "Update Helper…" : "Install Helper…"}
+                </Button>
+              )}
+            </Field>
+            {fanControl.error ? (
+              <Text variant="small" color="red">
+                {fanControl.error}
+              </Text>
+            ) : null}
+          </FieldSet>
+        ) : null}
 
         {info ? (
           <Text variant="small" color="tertiary">
