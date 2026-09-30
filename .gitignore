@@ -23,3 +23,7 @@ tmp/*
 GLAZE-APP-GUIDE.md
 GLAZE-AGENT-INSTRUCTIONS.md
 .glaze-runtime-context.md
+
+# Swift sidecar build artifacts
+native/*/.build/
+main/glaze-swift.d.ts
