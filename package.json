@@ -1,0 +1,71 @@
+{
+  "id": "1b1a6pac",
+  "name": "thermal-retro",
+  "version": "1.0.0",
+  "productName": "Thermal Retro",
+  "description": "Monitor Mac temps and system metrics",
+  "iconDescription": "A system monitoring app for macOS that displays real-time temperature readings, CPU usage, and other hardware metrics from your Mac. Think of a vintage analog thermometer, retro LED displays, or classic system dashboard gauges with glowing readouts. Aesthetic: retro, nostalgic, 80s-90s computing style with warm colors and vintage design elements.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "sh ./glaze-node.sh build",
+    "dev": "sh ./glaze-node.sh dev",
+    "dev:renderer": "sh ./glaze-node.sh dev:renderer",
+    "lint": "sh ./glaze-node.sh lint",
+    "type-check": "sh ./glaze-node.sh type-check",
+    "format": "sh ./glaze-node.sh format",
+    "verify": "sh ./glaze-node.sh verify --json",
+    "launch": "sh ./glaze-node.sh launch --wait --json",
+    "update-bundle": "sh ./glaze-node.sh update-bundle --wait --json",
+    "repackage": "sh ./glaze-node.sh repackage --wait --json"
+  },
+  "dependencies": {
+    "@radix-ui/colors": "^3.0.0",
+    "@tanstack/react-query": "^5.87.4",
+    "@tanstack/react-router": "^1.131.36",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "lucide-react": "^0.542.0",
+    "radix-ui": "^1.4.3",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "tailwind-merge": "^3.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@rolldown/plugin-babel": "^0.2.1",
+    "@tailwindcss/vite": "^4.2.2",
+    "@types/node": "^24.3.1",
+    "@types/react": "^19.1.12",
+    "@types/react-dom": "^19.1.9",
+    "@typescript-eslint/eslint-plugin": "^8.18.0",
+    "@typescript-eslint/parser": "^8.18.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.2",
+    "eslint-plugin-import": "^2.31.0",
+    "globals": "^17.3.0",
+    "oxfmt": "^0.26.0",
+    "tailwindcss": "^4.2.2",
+    "tsx": "^4.20.5",
+    "typescript": "^5.5.3",
+    "vite": "^8.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "npm@11.11.0+sha512-82gRxKrh/eY5UnNorkTFcdBQAGpgjWehkfGVqAGlJjejEtJZGGJUqjo3mbBTNbc5BTnPKGVtGPBZGhElujX5cw==",
+  "glaze": {
+    "appId": "thermal-retro-local-1b1a6pac",
+    "variant": "local",
+    "capabilities": {},
+    "sdkVersion": "0.14.3.0",
+    "createdAt": "2026-09-30T06:59:30.445Z",
+    "lastMigration": "sdk-projection-paths",
+    "host": {
+      "minVersion": "0.14.3.0"
+    }
+  }
+}
