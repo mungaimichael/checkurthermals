@@ -106,12 +106,25 @@ struct ThrottlingSection: View {
 
 struct FanRow: View {
   let fan: FanReading
+  /// Seconds between samples; the bar glides across each one.
+  let interval: Double
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(fan: FanReading, interval: Double) {
+    self.fan = fan
+    self.interval = interval
+  }
 
   var body: some View {
     let off = fan.rpm < 1
     let ratio = off || fan.maxRpm <= 0 ? 0 : fan.rpm / fan.maxRpm
     let marker: Double? =
       (fan.targetRpm ?? 0) > 0 && fan.maxRpm > 0 ? (fan.targetRpm ?? 0) / fan.maxRpm : nil
+    // Fans ramp over seconds; gliding for one sample interval keeps the bar moving
+    // continuously between readings instead of stepping once a second.
+    let glide = Animation.linear(duration: clamp(interval, 0.3, 2))
+    let numbers: Animation? = reduceMotion ? nil : .smooth(duration: 0.5)
 
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -119,6 +132,8 @@ struct FanRow: View {
           .font(TextStyle.body)
           .foregroundStyle(.secondary)
           .lineLimit(1)
+          .contentTransition(.numericText(value: ratio))
+          .animation(numbers, value: Int((ratio * 100).rounded()))
         Spacer(minLength: 8)
         HStack(spacing: 6) {
           SpinningFan(ratio: off ? 0 : ratio)
@@ -126,14 +141,22 @@ struct FanRow: View {
           Text(off ? "Off" : Format.rpm(fan.rpm))
             .font(TextStyle.large)
             .monospacedDigit()
+            .contentTransition(.numericText(value: fan.rpm))
+            .animation(numbers, value: fan.rpm)
         }
       }
-      MeterBar(ratio: ratio, color: ratio >= 0.8 ? Palette.orange : Palette.blue, marker: marker)
+      MeterBar(
+        ratio: ratio,
+        color: ratio >= 0.8 ? Palette.orange : Palette.blue,
+        marker: marker,
+        motion: glide)
       HStack {
         Text("Min \(Format.rpm(fan.minRpm))")
         Spacer()
         if let target = fan.targetRpm {
           Text("Target \(target < 1 ? "off" : Format.rpm(target))")
+            .contentTransition(.numericText(value: target))
+            .animation(numbers, value: target)
           Spacer()
         }
         Text("Max \(Format.rpm(fan.maxRpm))")
@@ -171,7 +194,7 @@ struct FansSection: View {
         ) {
           FanControlsView(sample: sample)
           ForEach(fans, id: \.name) { fan in
-            FanRow(fan: fan)
+            FanRow(fan: fan, interval: sample.intervalSeconds)
           }
           Sparkline(values: history.map(\.fanRpm), color: cpuColor, floor: 0)
           if fans.allSatisfy({ $0.rpm < 1 }) {

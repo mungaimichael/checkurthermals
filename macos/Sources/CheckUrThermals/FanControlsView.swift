@@ -147,31 +147,36 @@ private struct ManualFanControl: View {
 
   var body: some View {
     let value = draft ?? percent
+    let shown = value.rounded()
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 10) {
+        // Continuous while dragging (a stepped slider jumps between detents);
+        // the value is rounded to a whole percent when it's committed.
         Slider(
           value: Binding(get: { draft ?? percent }, set: { draft = $0 }),
           in: 0...100,
-          step: 1,
           onEditingChanged: { editing in
-            if !editing, let draft {
-              commit(draft)
-            }
+            guard !editing, let current = draft else { return }
+            let rounded = current.rounded()
+            draft = rounded
+            commit(rounded)
           })
-        Text("\(Format.percent(value))%")
+        Text("\(Format.percent(shown))%")
           .font(TextStyle.body)
           .monospacedDigit()
+          .contentTransition(.numericText(value: shown))
           .frame(width: 44, alignment: .trailing)
       }
       Text(
         sample.fans.map { fan in
-          "\(fan.name) \(Format.rpm(fan.minRpm + (fan.maxRpm - fan.minRpm) * value / 100))"
+          "\(fan.name) \(Format.rpm(fan.minRpm + (fan.maxRpm - fan.minRpm) * shown / 100))"
         }
         .joined(separator: " · ")
       )
       .font(TextStyle.small)
       .foregroundStyle(.tertiary)
       .monospacedDigit()
+      .contentTransition(.numericText(value: shown))
     }
     // Drop the draft once the saved value catches up (or changes elsewhere).
     .onChange(of: percent) { _, _ in draft = nil }
@@ -183,6 +188,18 @@ private struct CurveFanControl: View {
   let settings: AppSettings
   let control: FanControlState
   let commit: ([FanCurvePoint]) -> Void
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(
+    sample: Sample, settings: AppSettings, control: FanControlState,
+    commit: @escaping ([FanCurvePoint]) -> Void
+  ) {
+    self.sample = sample
+    self.settings = settings
+    self.control = control
+    self.commit = commit
+  }
 
   var body: some View {
     let unit = settings.temperatureUnit
@@ -204,11 +221,18 @@ private struct CurveFanControl: View {
         .font(TextStyle.small)
         .foregroundStyle(.tertiary)
         .monospacedDigit()
+        .contentTransition(.numericText())
+        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: percent.map { Int($0.rounded()) })
         Spacer(minLength: 8)
         HStack(spacing: 4) {
           ForEach(FanCurve.presets) { preset in
             let active = preset.curve == settings.fanCurve
-            Button(preset.name) { commit(preset.curve) }
+            Button(preset.name) {
+              // Morph the curve into the preset rather than jumping to it.
+              withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) {
+                commit(preset.curve)
+              }
+            }
               .buttonStyle(.bordered)
               .controlSize(.small)
               .tint(active ? .accentColor : nil)

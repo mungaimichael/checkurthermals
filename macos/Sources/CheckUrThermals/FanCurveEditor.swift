@@ -39,8 +39,26 @@ struct FanCurveEditor: View {
 
       ZStack(alignment: .topLeading) {
         Canvas { context, size in
-          drawChart(in: &context, layout: CurveLayout(size: size), points: points)
+          drawGrid(in: &context, layout: CurveLayout(size: size))
         }
+
+        // The curve is a Shape so it morphs between curves (presets, arrow-key
+        // nudges) in step with the handles, instead of jumping.
+        CurveShape(points: points, closed: true)
+          .fill(
+            LinearGradient(
+              colors: [Palette.dialMid.opacity(0.2), Palette.dialCool.opacity(0.02)],
+              startPoint: layout.unitPoint(x: 0, y: CurveLayout.padTop),
+              endPoint: layout.unitPoint(x: 0, y: layout.y(0))))
+          .allowsHitTesting(false)
+        CurveShape(points: points)
+          .stroke(
+            LinearGradient(
+              colors: [Palette.dialCool, Palette.dialMid, Palette.dialHot],
+              startPoint: layout.unitPoint(x: CurveLayout.padLeft, y: 0),
+              endPoint: layout.unitPoint(x: layout.size.width - CurveLayout.padRight, y: 0)),
+            style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+          .allowsHitTesting(false)
 
         if let temp = liveTemp.map({ clamp($0, FanCurve.minTemp, FanCurve.maxTemp) }) {
           liveMarker(temp: temp, points: points, layout: layout)
@@ -97,6 +115,7 @@ struct FanCurveEditor: View {
         .shadow(color: .black.opacity(0.3), radius: 1.5, x: 0, y: 1)
         .overlay(Circle().stroke(Color.accentColor, lineWidth: active ? 2 : 0))
         .frame(width: active ? 15 : 13, height: active ? 15 : 13)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: active)
     }
     .frame(width: 28, height: 28)
     .contentShape(Rectangle())
@@ -122,7 +141,11 @@ struct FanCurveEditor: View {
         .onEnded { _ in
           dragging = nil
           dragOrigin = nil
-          if let draft, draft != curve { commit(draft) }
+          if let moved = draft, moved != curve {
+            commit(moved)
+          } else {
+            draft = nil
+          }
         }
     )
     .focusable()
@@ -139,7 +162,7 @@ struct FanCurveEditor: View {
   }
 
   private func nudge(index: Int, key: KeyEquivalent, fine: Bool) {
-    let base = draft ?? curve
+    let base = curve
     guard base.indices.contains(index) else { return }
     let point = base[index]
     let speedStep: Double = fine ? 1 : 5
@@ -153,13 +176,16 @@ struct FanCurveEditor: View {
     if key == .leftArrow { temp -= tempStep }
 
     let next = FanCurve.move(base, index: index, temp: temp, percent: percent)
-    draft = next
-    if next != curve { commit(next) }
+    guard next != curve else { return }
+    // A short glide per key press; held keys repeat smoothly.
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) {
+      commit(next)
+    }
   }
 
   // MARK: Chart
 
-  private func drawChart(in context: inout GraphicsContext, layout: CurveLayout, points: [FanCurvePoint]) {
+  private func drawGrid(in context: inout GraphicsContext, layout: CurveLayout) {
     let left = CurveLayout.padLeft
     let right = layout.size.width - CurveLayout.padRight
 
@@ -184,35 +210,45 @@ struct FanCurveEditor: View {
         at: CGPoint(x: layout.x(temp), y: layout.size.height - 9),
         anchor: temp == FanCurve.maxTemp ? .trailing : .center)
     }
+  }
+}
 
-    guard let first = points.first, let last = points.last else { return }
+/// The fan curve as an animatable shape, flat beyond its first and last points.
+/// `closed` also closes it along the 0 % line to fill the area underneath.
+private struct CurveShape: Shape {
+  var values: AnimatableVector
+  var closed: Bool
 
-    var curvePath = Path()
-    curvePath.move(to: CGPoint(x: layout.x(FanCurve.minTemp), y: layout.y(first.percent)))
-    for point in points {
-      curvePath.addLine(to: CGPoint(x: layout.x(point.temp), y: layout.y(point.percent)))
+  init(points: [FanCurvePoint], closed: Bool = false) {
+    values = AnimatableVector(values: points.flatMap { [$0.temp, $0.percent] })
+    self.closed = closed
+  }
+
+  var animatableData: AnimatableVector {
+    get { values }
+    set { values = newValue }
+  }
+
+  func path(in rect: CGRect) -> Path {
+    let layout = CurveLayout(size: rect.size)
+    let numbers = values.values
+    let count = numbers.count / 2
+    guard count > 0 else { return Path() }
+
+    var path = Path()
+    path.move(to: CGPoint(x: layout.x(FanCurve.minTemp), y: layout.y(numbers[1])))
+    for index in 0..<count {
+      path.addLine(
+        to: CGPoint(x: layout.x(numbers[index * 2]), y: layout.y(numbers[index * 2 + 1])))
     }
-    curvePath.addLine(to: CGPoint(x: layout.x(FanCurve.maxTemp), y: layout.y(last.percent)))
+    path.addLine(to: CGPoint(x: layout.x(FanCurve.maxTemp), y: layout.y(numbers[count * 2 - 1])))
 
-    var area = curvePath
-    area.addLine(to: CGPoint(x: layout.x(FanCurve.maxTemp), y: layout.y(0)))
-    area.addLine(to: CGPoint(x: layout.x(FanCurve.minTemp), y: layout.y(0)))
-    area.closeSubpath()
-
-    context.fill(
-      area,
-      with: .linearGradient(
-        Gradient(colors: [Palette.dialMid.opacity(0.2), Palette.dialCool.opacity(0.02)]),
-        startPoint: CGPoint(x: 0, y: CurveLayout.padTop),
-        endPoint: CGPoint(x: 0, y: layout.y(0))))
-
-    context.stroke(
-      curvePath,
-      with: .linearGradient(
-        Gradient(colors: [Palette.dialCool, Palette.dialMid, Palette.dialHot]),
-        startPoint: CGPoint(x: left, y: 0),
-        endPoint: CGPoint(x: right, y: 0)),
-      style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+    if closed {
+      path.addLine(to: CGPoint(x: layout.x(FanCurve.maxTemp), y: layout.y(0)))
+      path.addLine(to: CGPoint(x: layout.x(FanCurve.minTemp), y: layout.y(0)))
+      path.closeSubpath()
+    }
+    return path
   }
 }
 
@@ -244,6 +280,11 @@ private struct CurveLayout {
 
   func percent(_ y: CGFloat) -> Double {
     (1 - Double((y - Self.padTop) / plotHeight)) * 100
+  }
+
+  /// A point in this frame as a unit point, for gradients laid over the whole frame.
+  func unitPoint(x: CGFloat, y: CGFloat) -> UnitPoint {
+    UnitPoint(x: x / max(1, size.width), y: y / max(1, size.height))
   }
 }
 

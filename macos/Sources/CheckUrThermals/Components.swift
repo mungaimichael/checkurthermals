@@ -54,6 +54,45 @@ extension View {
   }
 }
 
+// MARK: - Animatable vector
+
+/// A list of numbers SwiftUI can interpolate, for shapes whose geometry is a
+/// variable set of values (like the fan curve's points).
+struct AnimatableVector: VectorArithmetic {
+  var values: [Double]
+
+  static var zero: AnimatableVector { AnimatableVector(values: []) }
+
+  static func + (lhs: AnimatableVector, rhs: AnimatableVector) -> AnimatableVector {
+    combine(lhs, rhs, +)
+  }
+
+  static func - (lhs: AnimatableVector, rhs: AnimatableVector) -> AnimatableVector {
+    combine(lhs, rhs, -)
+  }
+
+  mutating func scale(by rhs: Double) {
+    values = values.map { $0 * rhs }
+  }
+
+  var magnitudeSquared: Double {
+    values.reduce(0) { $0 + $1 * $1 }
+  }
+
+  private static func combine(
+    _ lhs: AnimatableVector, _ rhs: AnimatableVector, _ operation: (Double, Double) -> Double
+  ) -> AnimatableVector {
+    let count = max(lhs.values.count, rhs.values.count)
+    var result = [Double](repeating: 0, count: count)
+    for index in 0..<count {
+      let left = index < lhs.values.count ? lhs.values[index] : 0
+      let right = index < rhs.values.count ? rhs.values[index] : 0
+      result[index] = operation(left, right)
+    }
+    return AnimatableVector(values: result)
+  }
+}
+
 // MARK: - Animated height
 
 private struct ContentHeightKey: PreferenceKey {
@@ -161,13 +200,20 @@ struct MeterBar: View {
   let ratio: Double
   let color: Color
   var marker: Double? = nil
+  /// How the fill and marker move to a new value. Live readings pass a glide as long
+  /// as the sampling interval so the bar moves continuously instead of in steps.
+  var motion: Animation? = .smooth(duration: 0.45)
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  init(ratio: Double, color: Color, marker: Double? = nil) {
+  init(
+    ratio: Double, color: Color, marker: Double? = nil,
+    motion: Animation? = .smooth(duration: 0.45)
+  ) {
     self.ratio = ratio
     self.color = color
     self.marker = marker
+    self.motion = motion
   }
 
   var body: some View {
@@ -191,8 +237,8 @@ struct MeterBar: View {
       }
     }
     .frame(height: 6)
-    .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: fill)
-    .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: marker)
+    .animation(reduceMotion ? nil : motion, value: fill)
+    .animation(reduceMotion ? nil : motion, value: marker)
   }
 }
 
