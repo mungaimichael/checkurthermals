@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds CheckUrThermals.app from the Swift package. No Xcode project and no Glaze needed.
 #
-#   ./scripts/build-app.sh            # build into macos/build/CheckUrThermals.app
+#   ./scripts/build-app.sh            # build into build/CheckUrThermals.app
 #   ./scripts/build-app.sh --install  # build, then copy to /Applications
 #   CONFIG=debug ./scripts/build-app.sh
 set -euo pipefail

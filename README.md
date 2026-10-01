@@ -37,13 +37,13 @@ A native macOS app that shows what your Apple silicon Mac's chip is doing, live:
 
 ```sh
 git clone https://github.com/mungaimichael/checkurthermals.git
-cd checkurthermals/macos
+cd checkurthermals
 ./scripts/build-app.sh --install
 ```
 
 This builds a release version, copies `CheckUrThermals.app` to `/Applications` and opens it. The first build takes a minute or two.
 
-To build without installing, run `./scripts/build-app.sh` on its own. The app lands in `macos/build/CheckUrThermals.app`, and you can open it from there.
+To build without installing, run `./scripts/build-app.sh` on its own. The app lands in `build/CheckUrThermals.app`, and you can open it from there.
 
 The script signs the app ad hoc for the Mac it was built on, so it opens without an "unidentified developer" warning. If you copy the built app to another Mac, macOS will block it there, so build it on each Mac instead.
 
@@ -58,7 +58,7 @@ The script signs the app ad hoc for the Mac it was built on, so it opens without
 ```sh
 cd checkurthermals
 git pull
-cd macos && ./scripts/build-app.sh --install
+./scripts/build-app.sh --install
 ```
 
 If an update changes the fan helper, the app shows **Update Helper…** in Settings.
@@ -102,20 +102,20 @@ ThermalSensors (Swift library)  ──samples──▶  SwiftUI app  ──socke
   system stats; no root needed                panel, settings
 ```
 
-- **`macos/Sources/ThermalSensors/`:** reads temperatures from the HID sensor hub, energy and clock counters from IOReport, fans from the SMC, and thermal pressure from macOS. None of this needs root.
-- **`macos/Sources/CheckUrThermals/`:** the app. It samples on a background queue, keeps the last 300 samples, stores settings, and draws the dashboard, the menu bar readout and panel, Settings and the first-run screens.
-- **`macos/Sources/FanHelper/`:** macOS only lets root change fan speeds, so this small helper runs as a LaunchDaemon. The app sends it target speeds over a local socket.
+- **`Sources/ThermalSensors/`:** reads temperatures from the HID sensor hub, energy and clock counters from IOReport, fans from the SMC, and thermal pressure from macOS. None of this needs root.
+- **`Sources/CheckUrThermals/`:** the app. It samples on a background queue, keeps the last 300 samples, stores settings, and draws the dashboard, the menu bar readout and panel, Settings and the first-run screens.
+- **`Sources/FanHelper/`:** macOS only lets root change fan speeds, so this small helper runs as a LaunchDaemon. The app sends it target speeds over a local socket.
 
 ## Development
 
-Open `macos/Package.swift` in Xcode and run the **CheckUrThermals** scheme, or build from the command line with `swift build` in `macos/`. Use `./scripts/build-app.sh` whenever you need a real `.app` bundle, for example to test the fan helper install.
+Open `Package.swift` in Xcode and run the **CheckUrThermals** scheme, or build from the command line with `swift build`. Use `./scripts/build-app.sh` whenever you need a real `.app` bundle, for example to test the fan helper install.
 
 ```
-macos/Package.swift             Swift package: library, app and fan helper
-macos/Sources/ThermalSensors/   hardware readers
-macos/Sources/CheckUrThermals/  SwiftUI app
-macos/Sources/FanHelper/        root fan daemon
-macos/Resources/                Info.plist and app icon
-macos/scripts/build-app.sh      builds, signs and installs the .app
-docs/                           screenshots and plans
+Package.swift             Swift package: library, app and fan helper
+Sources/ThermalSensors/   hardware readers
+Sources/CheckUrThermals/  SwiftUI app
+Sources/FanHelper/        root fan daemon
+Resources/                Info.plist and app icon
+scripts/build-app.sh      builds, signs and installs the .app
+docs/                     screenshots and plans
 ```

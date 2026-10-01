@@ -2,8 +2,8 @@
 .DS_Store
 
 # Swift build output
-macos/.build/
-macos/build/
+.build/
+build/
 .swiftpm/
 xcuserdata/
 DerivedData/
