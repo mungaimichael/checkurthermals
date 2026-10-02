@@ -47,15 +47,34 @@ enum WindowID {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  private var windowObservers: [NSObjectProtocol] = []
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     AppController.shared.start()
+
+    // Show the Dock icon only while a window is open; otherwise run from the menu bar.
+    let center = NotificationCenter.default
+    let events: [Notification.Name] = [
+      NSWindow.didBecomeKeyNotification,
+      NSWindow.willCloseNotification,
+      NSWindow.didMiniaturizeNotification,
+      NSWindow.didDeminiaturizeNotification,
+    ]
+    for name in events {
+      windowObservers.append(
+        center.addObserver(forName: name, object: nil, queue: .main) { _ in
+          // A closing window is still on screen during willClose; check on the next turn.
+          DispatchQueue.main.async { AppController.shared.updateDockPresence() }
+        })
+    }
   }
 
   func applicationWillTerminate(_ notification: Notification) {
     AppController.shared.shutdown()
   }
 
-  /// The menu bar readout keeps running after the dashboard is closed.
+  /// The menu bar readout keeps running after the dashboard is closed (and the
+  /// app leaves the Dock; see AppController.updateDockPresence).
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     false
   }
@@ -108,7 +127,31 @@ final class AppController {
     if let activity { ProcessInfo.processInfo.endActivity(activity) }
   }
 
+  /// Runs as a regular app (Dock icon, app menu) while the dashboard or Settings is
+  /// open, and as a menu bar–only accessory app once they're closed. Sampling, the
+  /// menu bar readout and fan control keep running either way.
+  func updateDockPresence() {
+    let hasWindow = NSApp.windows.contains { window in
+      // Titled windows are the dashboard and Settings; the menu bar panel and the
+      // status item are borderless. Minimized windows still need the Dock to return.
+      window.styleMask.contains(.titled) && (window.isVisible || window.isMiniaturized)
+    }
+    // Without the menu bar item, the Dock icon is the only way back into the app.
+    let wantsDock = hasWindow || !settings.settings.showMenuBarIcon
+    let policy: NSApplication.ActivationPolicy = wantsDock ? .regular : .accessory
+    guard NSApp.activationPolicy() != policy else { return }
+
+    NSApp.setActivationPolicy(policy)
+    if policy == .regular {
+      // Switching back from accessory doesn't bring the app menu forward by itself.
+      NSApp.activate()
+    }
+  }
+
   private func settingsChanged(from previous: AppSettings, to current: AppSettings) {
+    if current.showMenuBarIcon != previous.showMenuBarIcon {
+      updateDockPresence()
+    }
     if current.intervalMs != previous.intervalMs {
       sensors.setInterval(current.intervalMs)
     }

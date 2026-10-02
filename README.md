@@ -50,7 +50,8 @@ The script signs the app ad hoc for the Mac it was built on, so it opens without
 ### First launch
 
 - A welcome screen explains what the app reads. Monitoring needs no permissions.
-- The menu bar readout keeps running after you close the dashboard. Reopen the dashboard from the menu bar panel (**Open Dashboard**), the Dock or Spotlight.
+- Closing the dashboard doesn't quit the app: it leaves the Dock and keeps running in the menu bar, with the readout and fan control still working. Reopen the dashboard from the menu bar panel (**Open Dashboard**) or by opening the app again from Spotlight or Launchpad. Quit from the panel.
+- If you turn off the menu bar readout in Settings, the app stays in the Dock instead, so there's always a way back in.
 - Fan control is optional. The welcome screen offers **Install Helper…**, or you can do it later in **Settings → Fan control**. See [Permissions](#permissions).
 
 ### Update
