@@ -16,3 +16,6 @@ GLAZE-APP-GUIDE.md
 GLAZE-AGENT-INSTRUCTIONS.md
 app-icon.*
 tmp/
+
+# Editor project files
+.idea/
