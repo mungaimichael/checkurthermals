@@ -62,10 +62,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ]
     for name in events {
       windowObservers.append(
-        center.addObserver(forName: name, object: nil, queue: .main) { _ in
+        center.addObserver(forName: name, object: nil, queue: .main) { notification in
+          // The menu bar panel becomes key every time it opens; it must never touch the Dock.
+          guard let window = notification.object as? NSWindow,
+            AppController.isDockWindow(window)
+          else { return }
           // A closing window is still on screen during willClose; check on the next turn.
           DispatchQueue.main.async { AppController.shared.updateDockPresence() }
         })
+    }
+
+    // Settle once after launch, in case no window opened (for example after a
+    // restore with the dashboard closed).
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+      AppController.shared.updateDockPresence()
     }
   }
 
@@ -132,9 +142,8 @@ final class AppController {
   /// menu bar readout and fan control keep running either way.
   func updateDockPresence() {
     let hasWindow = NSApp.windows.contains { window in
-      // Titled windows are the dashboard and Settings; the menu bar panel and the
-      // status item are borderless. Minimized windows still need the Dock to return.
-      window.styleMask.contains(.titled) && (window.isVisible || window.isMiniaturized)
+      // Minimized windows still need the Dock to come back.
+      Self.isDockWindow(window) && (window.isVisible || window.isMiniaturized)
     }
     // Without the menu bar item, the Dock icon is the only way back into the app.
     let wantsDock = hasWindow || !settings.settings.showMenuBarIcon
@@ -146,6 +155,16 @@ final class AppController {
       // Switching back from accessory doesn't bring the app menu forward by itself.
       NSApp.activate()
     }
+  }
+
+  /// True for the windows that keep the app in the Dock: the dashboard and Settings.
+  /// The menu bar panel (an NSPanel floating above the menu bar) and the status item
+  /// (borderless, at status-bar level) are excluded. Counting the panel used to switch
+  /// the app into the Dock, and re-activate it, every time the panel opened.
+  static func isDockWindow(_ window: NSWindow) -> Bool {
+    !(window is NSPanel)
+      && window.level == .normal
+      && window.styleMask.contains(.titled)
   }
 
   private func settingsChanged(from previous: AppSettings, to current: AppSettings) {
