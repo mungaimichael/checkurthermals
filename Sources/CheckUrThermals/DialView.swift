@@ -133,6 +133,23 @@ private struct DialFace: View, Animatable {
   private static let bandRadius: CGFloat = 64
   private static let bandWidth: CGFloat = 14
 
+  // Geometry that never changes, built once instead of on every animation frame.
+  private static let bandPath: Path = {
+    let radius = DialFace.bandRadius
+    return Path(ellipseIn: CGRect(x: 100 - radius, y: 100 - radius, width: radius * 2, height: radius * 2))
+  }()
+  private static let trackPath: Path = DialFace.arc(
+    DialFace.outerRadius, from: DialFace.startAngle, to: DialFace.startAngle + DialFace.sweep)
+  private static let tickPaths: [Path] = (0...DialFace.ticks).map { index in
+    let degrees = DialFace.angle(Double(index) / Double(DialFace.ticks))
+    var line = Path()
+    line.move(to: DialFace.point(DialFace.bandRadius - 3.5, degrees))
+    line.addLine(to: DialFace.point(DialFace.bandRadius + 3.5, degrees))
+    return line
+  }
+  private static let majorTick = StrokeStyle(lineWidth: 1.4, lineCap: .round)
+  private static let minorTick = StrokeStyle(lineWidth: 0.9, lineCap: .round)
+
   var body: some View {
     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isHot)) { timeline in
       Canvas { context, size in
@@ -179,11 +196,7 @@ private struct DialFace: View, Animatable {
     let value = clamp(fraction, 0, 1)
 
     // Inner band, recent range and ticks.
-    let band = Path(
-      ellipseIn: CGRect(
-        x: 100 - Self.bandRadius, y: 100 - Self.bandRadius,
-        width: Self.bandRadius * 2, height: Self.bandRadius * 2))
-    shapes.stroke(band, with: .color(Palette.fg5), lineWidth: Self.bandWidth)
+    shapes.stroke(Self.bandPath, with: .color(Palette.fg5), lineWidth: Self.bandWidth)
 
     if hasRange {
       shapes.stroke(
@@ -192,22 +205,19 @@ private struct DialFace: View, Animatable {
         lineWidth: Self.bandWidth)
     }
 
-    for index in 0...Self.ticks {
+    let tickHot = Palette.dialHot.opacity(0.7)
+    for (index, line) in Self.tickPaths.enumerated() {
       let tick = Double(index) / Double(Self.ticks)
-      let degrees = Self.angle(tick)
-      var line = Path()
-      line.move(to: Self.point(Self.bandRadius - 3.5, degrees))
-      line.addLine(to: Self.point(Self.bandRadius + 3.5, degrees))
       let inRange = hasRange && tick >= rangeStart - 0.001 && tick <= rangeEnd + 0.001
       shapes.stroke(
         line,
-        with: .color(inRange ? Palette.dialHot.opacity(0.7) : Palette.fg20),
-        style: StrokeStyle(lineWidth: index % 6 == 0 ? 1.4 : 0.9, lineCap: .round))
+        with: .color(inRange ? tickHot : Palette.fg20),
+        style: index % 6 == 0 ? Self.majorTick : Self.minorTick)
     }
 
     // Outer track and gradient value arc.
     shapes.stroke(
-      Self.arc(Self.outerRadius, from: Self.startAngle, to: Self.startAngle + Self.sweep),
+      Self.trackPath,
       with: .color(Palette.fg10),
       style: StrokeStyle(lineWidth: Self.outerWidth, lineCap: .round))
 
@@ -233,9 +243,15 @@ private struct DialFace: View, Animatable {
           with: .color(Palette.dialHot.opacity(0.14 + 0.16 * pulse)))
       }
 
-      var knobLayer = shapes
-      knobLayer.addFilter(.shadow(color: .black.opacity(0.28), radius: 2, x: 0, y: 1.5))
-      knobLayer.fill(
+      // Soft drop shadow from two offset discs. A shadow filter would blur an
+      // offscreen copy of the dial on every animation frame.
+      shapes.fill(
+        Path(ellipseIn: CGRect(x: knob.x - 10.5, y: knob.y - 9, width: 21, height: 21)),
+        with: .color(.black.opacity(0.08)))
+      shapes.fill(
+        Path(ellipseIn: CGRect(x: knob.x - 9.6, y: knob.y - 8.4, width: 19.2, height: 19.2)),
+        with: .color(.black.opacity(0.14)))
+      shapes.fill(
         Path(ellipseIn: CGRect(x: knob.x - 9, y: knob.y - 9, width: 18, height: 18)),
         with: .color(Palette.dialKnob))
     }
