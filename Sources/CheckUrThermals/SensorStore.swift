@@ -51,8 +51,10 @@ final class SensorStore: ObservableObject {
   static let historyLimit = 300
 
   @Published private(set) var info: StaticInfo?
-  @Published private(set) var sample: Sample?
-  @Published private(set) var history: [HistoryPoint] = []
+  // Not @Published: `receive` announces both in a single change per sample, so every
+  // observing view redraws once per tick instead of twice.
+  private(set) var sample: Sample?
+  private(set) var history: [HistoryPoint] = []
 
   /// Main-thread callbacks for the fan controller and anything else that follows samples.
   var onSample: ((Sample) -> Void)?
@@ -116,6 +118,7 @@ final class SensorStore: ObservableObject {
   }
 
   private func receive(_ sample: Sample) {
+    objectWillChange.send()
     self.sample = sample
     history.append(HistoryPoint(sample))
     if history.count > Self.historyLimit {
