@@ -313,7 +313,9 @@ extension Monitor {
       gpuCores: readGpuCoreCount(),
       memoryBytes: Double(sysctlInt("hw.memsize") ?? 0),
       osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-      hostName: ProcessInfo.processInfo.hostName,
+      // ProcessInfo.hostName can stall for seconds on a reverse-DNS lookup, holding
+      // back the first reading; the kernel's copy is instant.
+      hostName: sysctlString("kern.hostname") ?? "",
       hasFans: hasFans,
       sensorCount: sensorCount,
       capabilities: capabilities
