@@ -15,6 +15,9 @@ struct DialView: View {
   /// "°" sits inline at full size; anything else renders as a smaller suffix.
   var unit: String = "°"
   var caption: String? = nil
+  /// Sweep in from the bottom of the scale on first appearance. The menu bar panel
+  /// turns this off so its readings are there the moment it opens.
+  var sweepIn: Bool = true
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var appeared = false
@@ -27,7 +30,8 @@ struct DialView: View {
     rangeHigh: Double? = nil,
     format: @escaping (Double) -> String = Format.wholeNumber,
     unit: String = "°",
-    caption: String? = nil
+    caption: String? = nil,
+    sweepIn: Bool = true
   ) {
     self.value = value
     self.lower = lower
@@ -37,6 +41,7 @@ struct DialView: View {
     self.format = format
     self.unit = unit
     self.caption = caption
+    self.sweepIn = sweepIn
   }
 
   private struct Targets: Equatable {
@@ -64,7 +69,7 @@ struct DialView: View {
   var body: some View {
     let target = targets
     // Sweep in from the start of the scale on first appearance.
-    let shown = appeared ? target : Targets(fraction: 0, value: lower, rangeFrom: 0, rangeTo: 0)
+    let shown = appeared || !sweepIn ? target : Targets(fraction: 0, value: lower, rangeFrom: 0, rangeTo: 0)
 
     DialFace(
       fraction: shown.fraction,
@@ -81,6 +86,7 @@ struct DialView: View {
     .aspectRatio(1, contentMode: .fit)
     .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: target)
     .onAppear {
+      guard sweepIn, !appeared else { return }
       if reduceMotion {
         appeared = true
       } else {

@@ -133,7 +133,8 @@ private struct MiniDial: View {
         lower: unit.convert(TemperatureScale.min),
         upper: unit.convert(TemperatureScale.max),
         rangeLow: range.map { unit.convert($0.low) },
-        rangeHigh: range.map { unit.convert($0.high) })
+        rangeHigh: range.map { unit.convert($0.high) },
+        sweepIn: false)
         .frame(maxWidth: 124)
       Text(title).font(TextStyle.smallStrong).foregroundStyle(.secondary)
     }
