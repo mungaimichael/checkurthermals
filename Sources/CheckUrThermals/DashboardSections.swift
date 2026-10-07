@@ -121,9 +121,9 @@ struct FanRow: View {
     let ratio = off || fan.maxRpm <= 0 ? 0 : fan.rpm / fan.maxRpm
     let marker: Double? =
       (fan.targetRpm ?? 0) > 0 && fan.maxRpm > 0 ? (fan.targetRpm ?? 0) / fan.maxRpm : nil
-    // Fans ramp over seconds; gliding for one sample interval keeps the bar moving
-    // continuously between readings instead of stepping once a second.
-    let glide = Animation.linear(duration: clamp(interval, 0.3, 2))
+    // Ease to each reading over part of the interval, then rest. (A linear glide across
+    // the whole interval kept the window animating, and redrawing, nonstop.)
+    let glide = Animation.smooth(duration: clamp(interval * 0.6, 0.3, 0.8))
     let numbers: Animation? = reduceMotion ? nil : .smooth(duration: 0.5)
 
     VStack(alignment: .leading, spacing: 8) {

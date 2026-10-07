@@ -439,7 +439,8 @@ struct SpinningFan: View {
 
   var body: some View {
     let target = reduceMotion ? 0 : targetSpeed
-    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: target == 0 && !coasting)) {
+    // 30 fps is plenty for a small glyph and halves the redraws while the fans run.
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: target == 0 && !coasting)) {
       context in
       Image(systemName: "fan")
         .font(.system(size: size))
