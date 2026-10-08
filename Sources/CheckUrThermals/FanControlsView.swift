@@ -15,10 +15,11 @@ struct FanControlsView: View {
   @State private var shownMode: FanMode?
   @State private var controlsVisible = true
 
-  // Out quickly, resize smoothly, then ease the new controls in.
-  private static let fadeOut = Animation.easeIn(duration: 0.12)
-  private static let resize = Animation.smooth(duration: 0.38)
-  private static let fadeIn = Animation.smooth(duration: 0.34).delay(0.06)
+  // Out fast, then resize and ease the new controls in together: about a third of
+  // a second end to end. Exits use ease-out too, so they respond immediately.
+  private static let fadeOut = Animation.easeOut(duration: 0.1)
+  private static let resize = Animation.smooth(duration: 0.26)
+  private static let fadeIn = Animation.easeOut(duration: 0.2).delay(0.04)
 
   init(sample: Sample) {
     self.sample = sample
@@ -222,14 +223,14 @@ private struct CurveFanControl: View {
         .foregroundStyle(.tertiary)
         .monospacedDigit()
         .contentTransition(.numericText())
-        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: percent.map { Int($0.rounded()) })
+        .motion(Timing.reading, value: percent.map { Int($0.rounded()) })
         Spacer(minLength: 8)
         HStack(spacing: 4) {
           ForEach(FanCurve.presets) { preset in
             let active = preset.curve == settings.fanCurve
             Button(preset.name) {
               // Morph the curve into the preset rather than jumping to it.
-              withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) {
+              withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
                 commit(preset.curve)
               }
             }

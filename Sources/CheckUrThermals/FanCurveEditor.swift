@@ -86,7 +86,8 @@ struct FanCurveEditor: View {
     let x = layout.x(temp)
     let y = layout.y(FanCurve.percent(points, at: temp))
     let fraction = (temp - FanCurve.minTemp) / (FanCurve.maxTemp - FanCurve.minTemp)
-    let animation: Animation? = reduceMotion ? nil : .smooth(duration: 0.6)
+    // Same curve as the fan readings below, since it follows the same sample.
+    let animation: Animation? = reduceMotion ? nil : Timing.reading
 
     VerticalLine()
       .stroke(Palette.fg40, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
@@ -177,10 +178,9 @@ struct FanCurveEditor: View {
 
     let next = FanCurve.move(base, index: index, temp: temp, percent: percent)
     guard next != curve else { return }
-    // A short glide per key press; held keys repeat smoothly.
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) {
-      commit(next)
-    }
+    // No animation for key presses: the point should land the instant the key goes
+    // down, and held keys repeat faster than any glide could finish.
+    commit(next)
   }
 
   // MARK: Chart

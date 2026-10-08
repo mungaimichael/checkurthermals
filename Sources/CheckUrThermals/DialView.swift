@@ -85,13 +85,13 @@ struct DialView: View {
       caption: caption
     )
     .aspectRatio(1, contentMode: .fit)
-    .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: target)
+    .animation(reduceMotion ? nil : Timing.dial, value: target)
     .onAppear {
       guard sweepIn, !appeared else { return }
       if reduceMotion {
         appeared = true
       } else {
-        withAnimation(.smooth(duration: 0.8)) { appeared = true }
+        withAnimation(.smooth(duration: 0.5)) { appeared = true }
       }
     }
     .accessibilityElement()

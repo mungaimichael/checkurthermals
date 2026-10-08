@@ -12,6 +12,16 @@ enum TextStyle {
 
 // MARK: - Motion
 
+/// Shared timings, kept short: this is a tool you glance at, so readings should
+/// land quickly rather than drift. Everything that shows the same sample uses the
+/// same curve so numbers, bars and markers move as one.
+enum Timing {
+  /// A live reading easing to the next sample (bars, numbers, curve marker).
+  static let reading = Animation.smooth(duration: 0.35)
+  /// Dial knobs travel further than bars, so they take a touch longer.
+  static let dial = Animation.smooth(duration: 0.4)
+}
+
 extension View {
   /// `.animation(_:value:)` that switches itself off under Reduce Motion, so every
   /// animated element respects the setting without repeating the check.
@@ -52,7 +62,7 @@ private struct EnterModifier: ViewModifier {
         if reduceMotion {
           shown = true
         } else {
-          withAnimation(.easeOut(duration: 0.32).delay(Double(order) * 0.04)) { shown = true }
+          withAnimation(.easeOut(duration: 0.25).delay(Double(order) * 0.03)) { shown = true }
         }
       }
   }
@@ -220,15 +230,12 @@ struct MeterBar: View {
   let ratio: Double
   let color: Color
   var marker: Double? = nil
-  /// How the fill and marker move to a new value. Live readings pass a glide as long
-  /// as the sampling interval so the bar moves continuously instead of in steps.
-  var motion: Animation? = .smooth(duration: 0.45)
-
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// How the fill and marker move to a new value (off under Reduce Motion).
+  var motion: Animation? = Timing.reading
 
   init(
     ratio: Double, color: Color, marker: Double? = nil,
-    motion: Animation? = .smooth(duration: 0.45)
+    motion: Animation? = Timing.reading
   ) {
     self.ratio = ratio
     self.color = color
@@ -257,8 +264,8 @@ struct MeterBar: View {
       }
     }
     .frame(height: 6)
-    .animation(reduceMotion ? nil : motion, value: fill)
-    .animation(reduceMotion ? nil : motion, value: marker)
+    .motion(motion, value: fill)
+    .motion(motion, value: marker)
   }
 }
 
