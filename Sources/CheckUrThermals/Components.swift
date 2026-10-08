@@ -10,6 +10,26 @@ enum TextStyle {
   static let large = Font.system(size: 15, weight: .semibold)
 }
 
+// MARK: - Motion
+
+extension View {
+  /// `.animation(_:value:)` that switches itself off under Reduce Motion, so every
+  /// animated element respects the setting without repeating the check.
+  func motion<Value: Equatable>(_ animation: Animation?, value: Value) -> some View {
+    modifier(ReducibleAnimation(animation: animation, value: value))
+  }
+}
+
+private struct ReducibleAnimation<Value: Equatable>: ViewModifier {
+  let animation: Animation?
+  let value: Value
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.animation(reduceMotion ? nil : animation, value: value)
+  }
+}
+
 // MARK: - Entrance
 
 /// Fades a card up once on first appearance, staggered by `order`.
@@ -371,7 +391,7 @@ struct Badge: View {
       .padding(.vertical, 2)
       .background(Capsule().fill(tone.background))
       .contentTransition(.opacity)
-      .animation(.easeOut(duration: 0.2), value: text)
+      .motion(.easeOut(duration: 0.2), value: text)
   }
 }
 
@@ -410,7 +430,7 @@ struct StatusPill: View {
     .background {
       if framed { Capsule().fill(Color.primary.opacity(0.05)) }
     }
-    .animation(.easeOut(duration: 0.2), value: text)
+    .motion(.easeOut(duration: 0.2), value: text)
   }
 }
 
@@ -447,6 +467,7 @@ struct SpinningFan: View {
         .rotationEffect(.degrees(spin.advance(to: context.date, target: target)))
     }
     .frame(width: size + 2, height: size + 2)
+    .accessibilityHidden(true)  // decorative; the rpm beside it is the reading
     .task(id: target == 0) {
       guard target == 0, spin.speed > 0 else {
         coasting = false

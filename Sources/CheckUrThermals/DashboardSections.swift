@@ -231,7 +231,7 @@ private struct CoreMeter: View {
       .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
     .frame(height: 48)
-    .animation(.smooth(duration: 0.45), value: level)
+    .motion(.smooth(duration: 0.45), value: level)
   }
 }
 

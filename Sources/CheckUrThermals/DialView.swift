@@ -79,6 +79,7 @@ struct DialView: View {
       hasValue: value != nil,
       hasRange: rangeLow != nil && rangeHigh != nil,
       isHot: value != nil && target.fraction >= 0.8,
+      pulses: !reduceMotion,
       format: format,
       unit: unit,
       caption: caption
@@ -108,6 +109,8 @@ private struct DialFace: View, Animatable {
   let hasValue: Bool
   let hasRange: Bool
   let isHot: Bool
+  /// Animate the hot halo. Off under Reduce Motion, where the halo stays still.
+  let pulses: Bool
   let format: (Double) -> String
   let unit: String
   let caption: String?
@@ -151,7 +154,7 @@ private struct DialFace: View, Animatable {
   private static let minorTick = StrokeStyle(lineWidth: 0.9, lineCap: .round)
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isHot)) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !(isHot && pulses))) { timeline in
       Canvas { context, size in
         draw(in: &context, size: size, time: timeline.date.timeIntervalSinceReferenceDate)
       }
@@ -236,7 +239,7 @@ private struct DialFace: View, Animatable {
 
       if isHot {
         // Soft pulsing halo once the reading is in the top fifth of the scale.
-        let pulse = 0.5 + 0.5 * sin(time * 2 * .pi / 1.6)
+        let pulse = pulses ? 0.5 + 0.5 * sin(time * 2 * .pi / 1.6) : 0.5
         let radius = CGFloat(13 + 3 * pulse)
         shapes.fill(
           Path(ellipseIn: CGRect(x: knob.x - radius, y: knob.y - radius, width: radius * 2, height: radius * 2)),

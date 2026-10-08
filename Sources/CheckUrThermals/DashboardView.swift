@@ -24,6 +24,7 @@ struct DashboardWindow: View {
                 Image(systemName: "slider.horizontal.3")
               }
               .help("Settings")
+              .accessibilityLabel("Settings")
             }
           }
       } else {
@@ -162,7 +163,7 @@ private struct RangeCaption: View {
       .foregroundStyle(.tertiary)
       .monospacedDigit()
       .contentTransition(.opacity)
-      .animation(.easeOut(duration: 0.2), value: text == nil)
+      .motion(.easeOut(duration: 0.2), value: text == nil)
   }
 }
 

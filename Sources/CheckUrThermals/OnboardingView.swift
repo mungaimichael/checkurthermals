@@ -11,6 +11,7 @@ struct OnboardingView: View {
 
   private enum Step { case welcome, fans }
   @State private var step: Step = .welcome
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let hasFans = sensors.info?.hasFans ?? false
@@ -22,7 +23,7 @@ struct OnboardingView: View {
           case .welcome:
             WelcomeStep(hasFans: hasFans) {
               if hasFans {
-                withAnimation(.easeOut(duration: 0.25)) { step = .fans }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { step = .fans }
               } else {
                 finish()
               }
@@ -94,7 +95,7 @@ private struct StepDots: View {
           .frame(width: position == index ? 16 : 6, height: 6)
       }
     }
-    .animation(.easeOut(duration: 0.2), value: index)
+    .motion(.easeOut(duration: 0.2), value: index)
     .accessibilityHidden(true)
   }
 }
