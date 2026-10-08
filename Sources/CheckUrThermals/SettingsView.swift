@@ -3,8 +3,11 @@ import ThermalSensors
 
 struct SettingsView: View {
   @EnvironmentObject private var settingsStore: SettingsStore
-  @EnvironmentObject private var sensors: SensorStore
   @EnvironmentObject private var fans: FanControlService
+  /// The hardware description is all this window needs from the sensors. Observing
+  /// the whole SensorStore would redraw Settings on every reading (and the Settings
+  /// window can stay in memory after it's closed), so only `info` is followed.
+  @State private var info: StaticInfo?
 
   private static func intervalLabel(_ milliseconds: Int) -> String {
     switch milliseconds {
@@ -65,7 +68,7 @@ struct SettingsView: View {
         Text("The readout beside the clock.")
       }
 
-      if sensors.info?.hasFans == true {
+      if info?.hasFans == true {
         Section {
           LabeledContent {
             if control.helper == .ready {
@@ -93,7 +96,7 @@ struct SettingsView: View {
         }
       }
 
-      if let info = sensors.info {
+      if let info {
         Section {
           Text(
             "\(info.chip) · \(info.osVersion) · \(info.sensorCount) thermal sensors. Readings come straight from the hardware counters powermetrics uses, with no administrator password."
@@ -106,5 +109,6 @@ struct SettingsView: View {
     .formStyle(.grouped)
     .frame(width: 520)
     .frame(minHeight: 480)
+    .onReceive(AppController.shared.sensors.$info) { info = $0 }
   }
 }

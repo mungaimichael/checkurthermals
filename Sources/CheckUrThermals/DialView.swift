@@ -18,6 +18,10 @@ struct DialView: View {
   /// Sweep in from the bottom of the scale on first appearance. The menu bar panel
   /// turns this off so its readings are there the moment it opens.
   var sweepIn: Bool = true
+  /// Pulse a halo around the knob near the top of the scale. The menu bar panel
+  /// turns this off: its content can stay alive while hidden, and a pulse there
+  /// would keep redrawing out of sight.
+  var pulsesWhenHot: Bool = true
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var appeared = false
@@ -31,7 +35,8 @@ struct DialView: View {
     format: @escaping (Double) -> String = Format.wholeNumber,
     unit: String = "°",
     caption: String? = nil,
-    sweepIn: Bool = true
+    sweepIn: Bool = true,
+    pulsesWhenHot: Bool = true
   ) {
     self.value = value
     self.lower = lower
@@ -42,6 +47,7 @@ struct DialView: View {
     self.unit = unit
     self.caption = caption
     self.sweepIn = sweepIn
+    self.pulsesWhenHot = pulsesWhenHot
   }
 
   private struct Targets: Equatable {
@@ -79,7 +85,7 @@ struct DialView: View {
       hasValue: value != nil,
       hasRange: rangeLow != nil && rangeHigh != nil,
       isHot: value != nil && target.fraction >= 0.8,
-      pulses: !reduceMotion,
+      pulses: pulsesWhenHot && !reduceMotion,
       format: format,
       unit: unit,
       caption: caption
