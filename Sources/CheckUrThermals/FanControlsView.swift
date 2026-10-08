@@ -236,8 +236,8 @@ private struct CurveFanControl: View {
             }
               .buttonStyle(.bordered)
               .controlSize(.small)
+              // Tint only: a bolder label would widen the button and nudge its neighbours.
               .tint(active ? .accentColor : nil)
-              .fontWeight(active ? .semibold : .regular)
           }
         }
       }

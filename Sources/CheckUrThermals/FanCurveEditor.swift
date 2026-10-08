@@ -14,6 +14,7 @@ struct FanCurveEditor: View {
   @State private var draft: [FanCurvePoint]?
   @State private var dragging: Int?
   @State private var dragOrigin: FanCurvePoint?
+  @State private var hovered: Int?
   @FocusState private var focused: Int?
   @Environment(\.self) private var environment
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -109,17 +110,27 @@ struct FanCurveEditor: View {
 
   private func handle(index: Int, point: FanCurvePoint, layout: CurveLayout) -> some View {
     let active = dragging == index || focused == index
+    // Points grow under the pointer so it's clear they can be grabbed.
+    let raised = active || hovered == index
 
     return ZStack {
       Circle()
         .fill(Palette.dialKnob)
         .shadow(color: .black.opacity(0.3), radius: 1.5, x: 0, y: 1)
         .overlay(Circle().stroke(Color.accentColor, lineWidth: active ? 2 : 0))
-        .frame(width: active ? 15 : 13, height: active ? 15 : 13)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: active)
+        .frame(width: raised ? 15 : 13, height: raised ? 15 : 13)
+        .motion(.snappy(duration: 0.16), value: raised)
+        .motion(.snappy(duration: 0.16), value: active)
     }
     .frame(width: 28, height: 28)
     .contentShape(Rectangle())
+    .onHover { inside in
+      if inside {
+        hovered = index
+      } else if hovered == index {
+        hovered = nil
+      }
+    }
     .gesture(
       DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.coordinateSpace))
         .onChanged { value in
