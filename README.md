@@ -23,17 +23,29 @@ A native macOS app that shows what your Apple silicon Mac's chip is doing, live:
 
 ## Install
 
-### Requirements
+CheckUrThermals needs a Mac with Apple silicon (M1 or later) running macOS 14 Sonoma or later.
 
-- A Mac with Apple silicon (M1 or later) running macOS 14 Sonoma or later
-- Git
-- A Swift toolchain: Xcode 15 or later, or just the Command Line Tools:
+### Download
 
-  ```sh
-  xcode-select --install
-  ```
+1. Download `CheckUrThermals-<version>-arm64.dmg` from the [latest release](https://github.com/mungaimichael/checkurthermals/releases/latest).
+2. Open it and drag **CheckUrThermals** onto **Applications**.
+3. Open CheckUrThermals from Applications.
 
-### Build and install
+The app isn't notarized by Apple yet, so macOS blocks the first open with "Apple could not verify…". Click **Done**, then go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to CheckUrThermals and confirm. You only need to do this once. Or allow it from Terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/CheckUrThermals.app
+```
+
+### Build from source
+
+You need Git and a Swift toolchain: Xcode 15 or later, or just the Command Line Tools:
+
+```sh
+xcode-select --install
+```
+
+Then:
 
 ```sh
 git clone https://github.com/mungaimichael/checkurthermals.git
@@ -45,7 +57,7 @@ This builds a release version, copies `CheckUrThermals.app` to `/Applications` a
 
 To build without installing, run `./scripts/build-app.sh` on its own. The app lands in `build/CheckUrThermals.app`, and you can open it from there.
 
-The script signs the app ad hoc for the Mac it was built on, so it opens without an "unidentified developer" warning. If you copy the built app to another Mac, macOS will block it there, so build it on each Mac instead.
+The script signs the app ad hoc for the Mac it was built on, so it opens without a warning. To give the app to someone else, send them the DMG instead (see [Making a release](#making-a-release)).
 
 ### First launch
 
@@ -55,6 +67,8 @@ The script signs the app ad hoc for the Mac it was built on, so it opens without
 - Fan control is optional. The welcome screen offers **Install Helper…**, or you can do it later in **Settings → Fan control**. See [Permissions](#permissions).
 
 ### Update
+
+Download the newest DMG and drag the app into Applications again, replacing the old copy. If you built from source:
 
 ```sh
 cd checkurthermals
@@ -116,7 +130,28 @@ Package.swift             Swift package: library, app and fan helper
 Sources/ThermalSensors/   hardware readers
 Sources/CheckUrThermals/  SwiftUI app
 Sources/FanHelper/        root fan daemon
-Resources/                Info.plist and app icon
+Resources/                Info.plist, app icon and the DMG background
 scripts/build-app.sh      builds, signs and installs the .app
+scripts/make-dmg.sh       packages the .app as a drag-to-install DMG
+.github/workflows/        builds the DMG and publishes a release for version tags
 docs/                     screenshots and plans
 ```
+
+### Making a release
+
+To build the DMG on your own Mac:
+
+```sh
+./scripts/make-dmg.sh
+```
+
+This builds the app and writes `build/CheckUrThermals-<version>-arm64.dmg`. The first run sets up [dmgbuild](https://github.com/dmgbuild/dmgbuild) in `build/.dmg-venv`; nothing is installed system-wide. The window layout is in `scripts/dmg-settings.py`, and the background art in `Resources/dmg/` is drawn by `scripts/dmg-background.py`.
+
+To publish a release, bump `CFBundleShortVersionString` in `Resources/Info.plist`, commit, then push a matching tag:
+
+```sh
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+GitHub Actions builds the DMG on an Apple silicon Mac (stamping the tag's version into the app) and attaches it to a new GitHub Release with install notes. You can also run the **Release** workflow by hand from the Actions tab to get a test DMG without publishing anything.
