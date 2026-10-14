@@ -1,0 +1,59 @@
+name: Release
+
+# Push a version tag to build the DMG on a Mac and publish it as a GitHub Release:
+#
+#   git tag v2.0.0 && git push origin v2.0.0
+#
+# You can also run it by hand from the Actions tab ("Run workflow") to get a DMG
+# attached to the run without publishing a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-15  # Apple silicon
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the app and the DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ./scripts/make-dmg.sh
+
+      - name: Attach the DMG to this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: CheckUrThermals-${{ steps.version.outputs.version }}-arm64
+          path: build/*.dmg
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/*.dmg
+          generate_release_notes: true
+          body: |
+            **Install:** open the DMG and drag CheckUrThermals into Applications. Needs an Apple silicon Mac on macOS 14 or later.
+
+            **First launch:** the app isn't notarized by Apple yet, so macOS blocks the first open. Open it once and click **Done**, then go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to CheckUrThermals and confirm. You only need to do this once. Or run:
+
+            ```sh
+            xattr -dr com.apple.quarantine /Applications/CheckUrThermals.app
+            ```
