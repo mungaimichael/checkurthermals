@@ -4,6 +4,9 @@
 #   ./scripts/build-app.sh            # build into build/CheckUrThermals.app
 #   ./scripts/build-app.sh --install  # build, then copy to /Applications
 #   CONFIG=debug ./scripts/build-app.sh
+#   VERSION=2.1.0 BUILD_NUMBER=7 ./scripts/build-app.sh  # stamp a release version
+#
+# To package the app as a drag-to-install DMG, use ./scripts/make-dmg.sh.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -26,6 +29,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp "$BIN/CheckUrThermalsFanHelper" "$APP/Contents/MacOS/CheckUrThermalsFanHelper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# Releases stamp the version from the git tag (see .github/workflows/release.yml).
+if [[ -n "${VERSION:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "$APP/Contents/Info.plist"
+fi
+if [[ -n "${BUILD_NUMBER:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
+fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
