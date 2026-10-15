@@ -7,6 +7,7 @@ let package = Package(
   products: [
     .executable(name: "CheckUrThermals", targets: ["CheckUrThermals"]),
     .executable(name: "CheckUrThermalsFanHelper", targets: ["CheckUrThermalsFanHelper"]),
+    .executable(name: "CheckUrThermalsWidget", targets: ["CheckUrThermalsWidget"]),
   ],
   targets: [
     // Hardware counters: HID thermal sensors, IOReport energy/DVFS, SMC fans, system stats.
@@ -17,10 +18,19 @@ let package = Package(
       dependencies: ["ThermalSensors"],
       path: "Sources/FanHelper"
     ),
+    // The snapshot the app hands to the widget, and where it's stored.
+    .target(name: "WidgetShared", path: "Sources/WidgetShared"),
+    // WidgetKit extension. build-app.sh packages it as
+    // CheckUrThermals.app/Contents/PlugIns/CheckUrThermalsWidget.appex.
+    .executableTarget(
+      name: "CheckUrThermalsWidget",
+      dependencies: ["WidgetShared"],
+      path: "Sources/Widget"
+    ),
     // The SwiftUI app: dashboard window, menu bar extra, settings.
     .executableTarget(
       name: "CheckUrThermals",
-      dependencies: ["ThermalSensors"],
+      dependencies: ["ThermalSensors", "WidgetShared"],
       path: "Sources/CheckUrThermals"
     ),
   ]

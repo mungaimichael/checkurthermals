@@ -97,6 +97,7 @@ final class AppController {
   let settings = SettingsStore()
   let sensors = SensorStore()
   let fans = FanControlService()
+  let widgets = WidgetPublisher()
 
   private var started = false
   private var activity: NSObjectProtocol?
@@ -123,6 +124,7 @@ final class AppController {
     sensors.onSample = { [weak self] sample in
       guard let self else { return }
       self.fans.handle(sample: sample, settings: self.settings.settings)
+      self.widgets.publish(sample, chip: self.sensors.info?.chip, settings: self.settings.settings)
     }
     fans.onRequireAutomatic = { [weak self] in
       self?.settings.update { $0.fanMode = .auto }

@@ -29,17 +29,30 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp "$BIN/CheckUrThermalsFanHelper" "$APP/Contents/MacOS/CheckUrThermalsFanHelper"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-# Releases stamp the version from the git tag (see .github/workflows/release.yml).
-if [[ -n "${VERSION:-}" ]]; then
-  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "$APP/Contents/Info.plist"
-fi
-if [[ -n "${BUILD_NUMBER:-}" ]]; then
-  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
-fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
+# The desktop widget is an app extension inside the app bundle.
+WIDGET="$APP/Contents/PlugIns/CheckUrThermalsWidget.appex"
+mkdir -p "$WIDGET/Contents/MacOS"
+cp "$BIN/CheckUrThermalsWidget" "$WIDGET/Contents/MacOS/CheckUrThermalsWidget"
+cp Resources/Widget/Info.plist "$WIDGET/Contents/Info.plist"
+
+# Releases stamp the version from the git tag (see .github/workflows/release.yml).
+# The widget always carries the same version as the app.
+for PLIST in "$APP/Contents/Info.plist" "$WIDGET/Contents/Info.plist"; do
+  if [[ -n "${VERSION:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "$PLIST"
+  fi
+  if [[ -n "${BUILD_NUMBER:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"
+  fi
+done
+
 echo "==> Signing (ad hoc)"
+# Inside out: nested code first, then the app that seals it. The widget must be
+# sandboxed for macOS to load it.
+codesign --force --sign - --entitlements Resources/Widget/Widget.entitlements "$WIDGET"
 codesign --force --sign - "$APP/Contents/MacOS/CheckUrThermalsFanHelper"
 codesign --force --sign - "$APP"
 
@@ -50,6 +63,8 @@ if [[ "${1:-}" == "--install" ]]; then
   rm -rf "/Applications/$APP_NAME.app"
   cp -R "$APP" "/Applications/$APP_NAME.app"
   echo "Installed /Applications/$APP_NAME.app"
+  # Register the app (and its widget) with Launch Services before opening it.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/$APP_NAME.app" 2>/dev/null || true
   open "/Applications/$APP_NAME.app"
 else
   echo "Built $(pwd)/$APP"
