@@ -1,5 +1,13 @@
 import Foundation
 
+/// How much a sample reads. `.light` is for when no window shows the readings (only
+/// the menu bar readout, widget and fan control use them): it skips the network and
+/// disk counters, which only the dashboard shows, and refreshes the battery rarely.
+public enum SampleDetail {
+  case full
+  case light
+}
+
 /// Collects one coherent snapshot per interval by differencing hardware counters.
 public final class Monitor {
   private let hid = HIDThermalSensors()
@@ -11,6 +19,15 @@ public final class Monitor {
   private var previousNetwork = readNetworkCounters()
   private var previousDisk = readDiskCounters()
   private var previousTime = Date().timeIntervalSince1970
+  // Throughput is differenced only on full samples, so it keeps its own clock.
+  private var previousCountersTime = Date().timeIntervalSince1970
+  private var lastNetworkRate = ThroughputReading(readBytes: 0, writeBytes: 0)
+  private var lastDiskRate = ThroughputReading(readBytes: 0, writeBytes: 0)
+
+  // Copying the battery's registry entry is one of the costlier reads and it changes
+  // slowly, so it's cached.
+  private var cachedBattery: BatteryReading?
+  private var batteryReadTime = -Double.infinity
 
   private lazy var eCoreFrequencies = readVoltageStates("voltage-states1-sram")
   private lazy var pCoreFrequencies = readVoltageStates("voltage-states5-sram")
@@ -37,7 +54,7 @@ public final class Monitor {
   public var sensorCount: Int { hid?.count ?? 0 }
   public var hasFans: Bool { !(smc?.fans().isEmpty ?? true) }
 
-  public func sample() -> Sample {
+  public func sample(detail: SampleDetail = .full) -> Sample {
     let now = Date().timeIntervalSince1970
     let elapsed = max(0.05, now - previousTime)
     previousTime = now
@@ -48,7 +65,7 @@ public final class Monitor {
     previousTicks = ticks
 
     // ── IOReport: energy counters and DVFS residencies ─────────────────
-    let items = ioReportReady ? (ioReport?.delta() ?? []) : []
+    let items = ioReportReady ? (ioReport?.delta(keeping: Self.isUsedChannel) ?? []) : []
     var cpuJoules = 0.0
     var gpuJoules = 0.0
     var gpuFallbackJoules = 0.0
@@ -128,7 +145,12 @@ public final class Monitor {
     )
 
     // ── Power ──────────────────────────────────────────────────────────
-    let battery = readBattery()
+    let batteryMaxAge: Double = detail == .full ? 5 : 60
+    if now - batteryReadTime >= batteryMaxAge {
+      cachedBattery = readBattery()
+      batteryReadTime = now
+    }
+    let battery = cachedBattery
     let power = PowerReading(
       cpu: sawEnergy ? round2(cpuJoules / elapsed) : nil,
       gpu: sawEnergy ? round2(gpuJoules / elapsed) : nil,
@@ -147,19 +169,25 @@ public final class Monitor {
       sensors.append(SensorReading(name: "Battery", value: batteryTemperature, group: "battery"))
     }
 
-    // ── Throughput ─────────────────────────────────────────────────────
-    let network = readNetworkCounters()
-    let disk = readDiskCounters()
-    let networkRate = ThroughputReading(
-      readBytes: max(0, network.rx - previousNetwork.rx) / elapsed,
-      writeBytes: max(0, network.tx - previousNetwork.tx) / elapsed
-    )
-    let diskRate = ThroughputReading(
-      readBytes: max(0, disk.read - previousDisk.read) / elapsed,
-      writeBytes: max(0, disk.write - previousDisk.write) / elapsed
-    )
-    previousNetwork = network
-    previousDisk = disk
+    // ── Throughput (dashboard only) ────────────────────────────────────
+    if detail == .full {
+      let network = readNetworkCounters()
+      let disk = readDiskCounters()
+      let span = max(0.05, now - previousCountersTime)
+      lastNetworkRate = ThroughputReading(
+        readBytes: max(0, network.rx - previousNetwork.rx) / span,
+        writeBytes: max(0, network.tx - previousNetwork.tx) / span
+      )
+      lastDiskRate = ThroughputReading(
+        readBytes: max(0, disk.read - previousDisk.read) / span,
+        writeBytes: max(0, disk.write - previousDisk.write) / span
+      )
+      previousNetwork = network
+      previousDisk = disk
+      previousCountersTime = now
+    }
+    let networkRate = lastNetworkRate
+    let diskRate = lastDiskRate
 
     var gpuUsage = gpuCluster.map { $0.activeRatio * 100 }
     if gpuUsage == nil { gpuUsage = readGpuUtilization() }
@@ -201,6 +229,23 @@ public final class Monitor {
   // MARK: - Helpers
 
   private static let complexChannel = try! NSRegularExpression(pattern: "^[EP]CPU[0-9]*$")
+
+  /// The IOReport channels `sample()` actually uses; everything else is skipped
+  /// before it's decoded.
+  private static func isUsedChannel(group: String, channel: String) -> Bool {
+    switch group {
+    case "Energy Model":
+      return channel == "CPU Energy" || channel == "GPU Energy" || channel == "GPU0"
+        || channel == "GPU SRAM0" || channel.hasPrefix("ANE") || channel.hasPrefix("DRAM")
+    case "GPU Stats":
+      return channel == "GPUPH"
+    case "CPU Stats":
+      return complexChannel.firstMatch(
+        in: channel, range: NSRange(channel.startIndex..., in: channel)) != nil
+    default:
+      return false
+    }
+  }
 
   private func round2(_ value: Double?) -> Double? {
     guard let value = finite(value) else { return nil }

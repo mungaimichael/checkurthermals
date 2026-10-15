@@ -59,6 +59,12 @@ public final class SMCReader {
   private static let structMethod: UInt32 = 2
 
   private var connection: io_connect_t = 0
+  /// A key's size and type never change, so each is looked up once. Every SMC read
+  /// otherwise costs two kernel calls instead of one.
+  private var keyInfoCache: [UInt32: SMCKeyInfo] = [:]
+  /// Fan count and each fan's min/max speed are fixed; read them once.
+  private var fanCount: Int?
+  private var fanLimits: [Int: (min: Double, max: Double)] = [:]
 
   public init?() {
     let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
@@ -75,11 +81,24 @@ public final class SMCReader {
   }
 
   public func fans() -> [FanReading] {
-    guard let count = readDouble("FNum"), count > 0, count < 10 else { return [] }
+    // Only a successful read is remembered, so a failed one is retried next time.
+    if fanCount == nil, let value = readDouble("FNum") {
+      fanCount = value > 0 && value < 10 ? Int(value) : 0
+    }
+    guard let count = fanCount, count > 0 else { return [] }
 
     var readings: [FanReading] = []
-    for index in 0..<Int(count) {
+    for index in 0..<count {
       guard let rpm = readDouble("F\(index)Ac") else { continue }
+      let limits: (min: Double, max: Double)
+      if let cached = fanLimits[index] {
+        limits = cached
+      } else if let low = readDouble("F\(index)Mn"), let high = readDouble("F\(index)Mx") {
+        limits = (min: low.rounded(), max: high.rounded())
+        fanLimits[index] = limits
+      } else {
+        limits = (min: 0, max: 0)
+      }
       let mode: String
       switch readDouble("F\(index)Md") {
       case .none: mode = "auto"
@@ -89,8 +108,8 @@ public final class SMCReader {
         FanReading(
           name: count == 1 ? "Fan" : (index == 0 ? "Left fan" : index == 1 ? "Right fan" : "Fan \(index + 1)"),
           rpm: max(0, rpm).rounded(),
-          minRpm: (readDouble("F\(index)Mn") ?? 0).rounded(),
-          maxRpm: (readDouble("F\(index)Mx") ?? 0).rounded(),
+          minRpm: limits.min,
+          maxRpm: limits.max,
           targetRpm: readDouble("F\(index)Tg").map { max(0, $0).rounded() },
           mode: mode
         )
@@ -189,14 +208,21 @@ public final class SMCReader {
   }
 
   private func read(key: String) -> (SMCKeyInfo, SMCBytes)? {
+    let code = fourCharCode(key)
     var input = SMCKeyData()
     var output = SMCKeyData()
-    input.key = fourCharCode(key)
-    input.data8 = Self.getKeyInfoSelector
 
-    guard call(&input, &output) else { return nil }
-    let info = output.keyInfo
-    guard info.dataSize > 0 else { return nil }
+    let info: SMCKeyInfo
+    if let cached = keyInfoCache[code] {
+      info = cached
+    } else {
+      input.key = code
+      input.data8 = Self.getKeyInfoSelector
+      guard call(&input, &output) else { return nil }
+      info = output.keyInfo
+      guard info.dataSize > 0 else { return nil }
+      keyInfoCache[code] = info
+    }
 
     input = SMCKeyData()
     output = SMCKeyData()

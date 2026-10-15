@@ -129,22 +129,31 @@ final class IOReportReader {
   }
 
   /// Difference between now and the previous call, then roll the baseline forward.
-  func delta() -> [IOReportItem] {
+  /// `keeping` picks the channels worth decoding (by group and channel name); the
+  /// Energy Model alone publishes well over a hundred, and decoding every one each
+  /// second was a large share of the app's own CPU time.
+  func delta(keeping include: (_ group: String, _ channel: String) -> Bool) -> [IOReportItem] {
     guard let current = snapshot() else { return [] }
     defer { previousSample = current }
     guard let previous = previousSample,
       let difference = createSamplesDelta(previous, current, nil)?.takeRetainedValue()
     else { return [] }
-    return parse(difference)
+    return parse(difference, keeping: include)
   }
 
-  private func parse(_ sample: CFDictionary) -> [IOReportItem] {
+  private func parse(
+    _ sample: CFDictionary, keeping include: (_ group: String, _ channel: String) -> Bool
+  ) -> [IOReportItem] {
     guard let dictionary = sample as? [String: AnyObject],
       let rawChannels = dictionary["IOReportChannels"] as? [NSDictionary]
     else { return [] }
 
-    return rawChannels.map { raw in
+    return rawChannels.compactMap { raw in
       let channel = raw as CFDictionary
+      let group = channelGetGroup(channel)?.takeUnretainedValue() as String? ?? ""
+      let name = channelGetName(channel)?.takeUnretainedValue() as String? ?? ""
+      guard include(group, name) else { return nil }
+
       var states: [(name: String, residency: Int64)] = []
       let stateCount = stateGetCount(channel)
       if stateCount > 0 {
@@ -156,9 +165,9 @@ final class IOReportReader {
       }
 
       return IOReportItem(
-        group: channelGetGroup(channel)?.takeUnretainedValue() as String? ?? "",
+        group: group,
         subgroup: channelGetSubGroup(channel)?.takeUnretainedValue() as String? ?? "",
-        channel: channelGetName(channel)?.takeUnretainedValue() as String? ?? "",
+        channel: name,
         unit: (channelGetUnitLabel(channel)?.takeUnretainedValue() as String? ?? "")
           .trimmingCharacters(in: .whitespaces),
         value: stateCount > 0 ? 0 : simpleGetInteger(channel, 0),
