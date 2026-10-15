@@ -135,7 +135,7 @@ private struct MediumThermals: View {
         Spacer(minLength: 0)
         AsOf(date: snapshot.date)
           .font(.system(size: 10))
-          .foregroundStyle(stale ? .secondary : .tertiary)
+          .foregroundStyle(stale ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.tertiary)
       }
       // A fixed column, so the two dials take whatever width is left and stay round.
       .frame(width: 96, alignment: .leading)
