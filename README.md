@@ -20,6 +20,7 @@ A native macOS app that shows what your Apple silicon Mac's chip is doing, live:
 - **Fans:** rpm, min, max and target for each fan. Leave them on Automatic, set a fixed Manual speed, or draw a temperature Curve (Quiet, Balanced and Cool presets).
 - **Also:** memory, battery, disk and network activity.
 - **Menu bar:** a live readout next to the clock, with your choice of metric, and a dropdown panel with mini dials.
+- **Widget:** a small or medium widget for the desktop or Notification Center with CPU and GPU temperature dials, power, fans and thermal pressure.
 
 ## Install
 
@@ -66,6 +67,12 @@ The script signs the app ad hoc for the Mac it was built on, so it opens without
 - If you turn off the menu bar readout in Settings, the app stays in the Dock instead, so there's always a way back in.
 - Fan control is optional. The welcome screen offers **Install Helper…**, or you can do it later in **Settings → Fan control**. See [Permissions](#permissions).
 
+### Widget
+
+Right-click the desktop, choose **Edit Widgets…**, search for **CheckUrThermals**, and drag the **Thermals** widget onto the desktop or into Notification Center. It comes in small (CPU dial, GPU temperature and fans) and medium (CPU and GPU dials, power, fans and thermal pressure).
+
+The widget shows what the app reads, so the app needs to be running (it lives in the menu bar). macOS doesn't let widgets update live: the app asks for a refresh when a reading changes noticeably, at most every couple of minutes, and macOS may space refreshes out further. The medium widget shows the time of its reading. If the app has quit, the dials fade and show when the reading was taken.
+
 ### Update
 
 Download the newest DMG and drag the app into Applications again, replacing the old copy. If you built from source:
@@ -108,6 +115,18 @@ If an update changes the fan helper, the app shows **Update Helper…** in Setti
 - **The build fails with a Swift tools or SDK version error:** the package needs Swift 5.9 and the macOS 14 SDK or later. Update Xcode or the Command Line Tools in Software Update.
 - **No readout in the menu bar:** check **Settings → Menu bar → Show in menu bar**. On Macs with a notch, a full menu bar can hide it behind the camera housing; choosing **Icon only** as the readout takes up less space.
 - **The fan helper shows "Not responding":** click **Reinstall Helper…** in Settings, and make sure it's allowed under **Login Items & Extensions**. Its log is at `/Library/Logs/app.checkurthermals.fanhelper.log`.
+- **The widget isn't in the widget gallery:** the app has to be in `/Applications` and opened at least once. Check that macOS has registered the widget:
+
+  ```sh
+  pluginkit -m -v -p com.apple.widgetkit-extension | grep -i checkurthermals
+  ```
+
+  If nothing is listed, register it by hand, then reopen the widget gallery:
+
+  ```sh
+  pluginkit -a /Applications/CheckUrThermals.app/Contents/PlugIns/CheckUrThermalsWidget.appex
+  ```
+- **The widget says "Open CheckUrThermals to see live readings":** the app hasn't written a reading yet, or isn't running. Open it and give it about ten seconds. The readings are handed over in `~/Library/Application Support/CheckUrThermals/widget-snapshot.json`.
 
 ## How it works
 
@@ -120,17 +139,20 @@ ThermalSensors (Swift library)  ──samples──▶  SwiftUI app  ──socke
 - **`Sources/ThermalSensors/`:** reads temperatures from the HID sensor hub, energy and clock counters from IOReport, fans from the SMC, and thermal pressure from macOS. None of this needs root.
 - **`Sources/CheckUrThermals/`:** the app. It samples on a background queue, keeps the last 300 samples, stores settings, and draws the dashboard, the menu bar readout and panel, Settings and the first-run screens.
 - **`Sources/FanHelper/`:** macOS only lets root change fan speeds, so this small helper runs as a LaunchDaemon. The app sends it target speeds over a local socket.
+- **`Sources/Widget/`:** the WidgetKit extension, packaged inside the app as `Contents/PlugIns/CheckUrThermalsWidget.appex`. Widgets must run in the App Sandbox, so it can't read the sensors itself. Instead the app writes a small snapshot (`Sources/WidgetShared/`) to `~/Library/Application Support/CheckUrThermals/` every ten seconds, and the widget's sandbox is allowed to read that one folder.
 
 ## Development
 
 Open `Package.swift` in Xcode and run the **CheckUrThermals** scheme, or build from the command line with `swift build`. Use `./scripts/build-app.sh` whenever you need a real `.app` bundle, for example to test the fan helper install.
 
 ```
-Package.swift             Swift package: library, app and fan helper
+Package.swift             Swift package: library, app, fan helper and widget
 Sources/ThermalSensors/   hardware readers
 Sources/CheckUrThermals/  SwiftUI app
 Sources/FanHelper/        root fan daemon
-Resources/                Info.plist, app icon and the DMG background
+Sources/Widget/           WidgetKit extension
+Sources/WidgetShared/     the snapshot the app hands to the widget
+Resources/                Info.plists, app icon, widget entitlements and the DMG background
 scripts/build-app.sh      builds, signs and installs the .app
 scripts/make-dmg.sh       packages the .app as a drag-to-install DMG
 .github/workflows/        builds the DMG and publishes a release for version tags
