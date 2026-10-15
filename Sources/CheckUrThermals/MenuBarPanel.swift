@@ -2,13 +2,23 @@ import AppKit
 import SwiftUI
 import ThermalSensors
 
+/// The text beside the clock. It's kept apart from the sensor store and only
+/// announces a change when the text itself changes, so the menu bar is redrawn when
+/// the number moves, not on every reading.
+final class MenuBarReadout: ObservableObject {
+  @Published private(set) var text = ""
+
+  func update(_ text: String) {
+    if text != self.text { self.text = text }
+  }
+}
+
 /// The live readout beside the clock.
 struct MenuBarLabel: View {
-  @EnvironmentObject private var settingsStore: SettingsStore
-  @EnvironmentObject private var sensors: SensorStore
+  @EnvironmentObject private var readout: MenuBarReadout
 
   var body: some View {
-    let readout = menuBarReadout(sensors.sample, settingsStore.settings)
+    let readout = self.readout.text
     // Status items render a single Text most reliably, so the icon is interpolated into it.
     if readout.isEmpty {
       Image(systemName: "thermometer.medium")

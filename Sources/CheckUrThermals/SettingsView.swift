@@ -51,7 +51,9 @@ struct SettingsView: View {
       } header: {
         Text("Sampling")
       } footer: {
-        Text("How often the sensors are read.")
+        Text(
+          "How often the sensors are read while the dashboard, Settings or the menu bar panel is open. The rest of the time the app reads every \(SensorStore.backgroundIntervalMs / 1000) seconds to save energy, which is enough for the menu bar readout, the widget and fan control."
+        )
       }
 
       Section {

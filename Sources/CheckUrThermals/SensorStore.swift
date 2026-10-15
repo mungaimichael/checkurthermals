@@ -49,6 +49,10 @@ extension Sample {
 /// IOKit's internal locks.
 final class SensorStore: ObservableObject {
   static let historyLimit = 300
+  /// While no window shows the readings, sampling slows to this (or the chosen
+  /// interval, if that's slower) and skips the dashboard-only counters. The menu bar
+  /// readout, the widget and fan control keep updating.
+  static let backgroundIntervalMs = 3000
 
   @Published private(set) var info: StaticInfo?
   // Not @Published: `receive` announces both in a single change per sample, so every
@@ -59,6 +63,10 @@ final class SensorStore: ObservableObject {
   /// Main-thread callbacks for the fan controller and anything else that follows samples.
   var onSample: ((Sample) -> Void)?
   var onInfo: ((StaticInfo) -> Void)?
+  /// Asked on the main thread before each sample is announced: is any window that
+  /// shows readings on screen? Views in closed, hidden or covered windows are left
+  /// alone instead of being redrawn every second.
+  var shouldUpdateViews: () -> Bool = { true }
 
   var isLive: Bool { sample != nil }
 
@@ -66,6 +74,9 @@ final class SensorStore: ObservableObject {
   // Owned by `queue`.
   private var monitor: Monitor?
   private var timer: DispatchSourceTimer?
+  private var chosenIntervalMs = 1000
+  private var foreground = true
+  private var started = false
 
   func start(intervalMs: Int) {
     queue.async { [weak self] in
@@ -79,15 +90,36 @@ final class SensorStore: ObservableObject {
           self.onInfo?(info)
         }
       }
+      self.chosenIntervalMs = intervalMs
+      self.started = true
       // Counters need a short warm-up before the first delta is meaningful.
-      self.schedule(intervalMs: intervalMs, firstDelay: 0.35)
+      self.schedule(firstDelay: 0.35)
     }
   }
 
   func setInterval(_ intervalMs: Int) {
     queue.async { [weak self] in
-      self?.schedule(intervalMs: intervalMs, firstDelay: nil)
+      guard let self else { return }
+      self.chosenIntervalMs = intervalMs
+      if self.started { self.schedule(firstDelay: nil) }
     }
+  }
+
+  /// Full-speed sampling while a window or the menu bar panel shows the readings;
+  /// the slower, lighter background rate otherwise.
+  func setForeground(_ value: Bool) {
+    queue.async { [weak self] in
+      guard let self, self.foreground != value else { return }
+      self.foreground = value
+      // Coming forward, take a fresh reading almost at once rather than waiting out
+      // the slow interval.
+      if self.started { self.schedule(firstDelay: value ? 0.15 : nil) }
+    }
+  }
+
+  /// Redraws the views with the latest reading, e.g. when a window comes back on screen.
+  func refreshViews() {
+    objectWillChange.send()
   }
 
   func stop() {
@@ -97,14 +129,18 @@ final class SensorStore: ObservableObject {
     }
   }
 
-  private func schedule(intervalMs: Int, firstDelay: Double?) {
+  private func schedule(firstDelay: Double?) {
     timer?.cancel()
-    let interval = Double(max(250, min(10_000, intervalMs))) / 1000
+    let chosen = max(250, min(10_000, chosenIntervalMs))
+    let milliseconds = foreground ? chosen : max(chosen, Self.backgroundIntervalMs)
+    let interval = Double(milliseconds) / 1000
     let source = DispatchSource.makeTimerSource(queue: queue)
     source.schedule(
       deadline: .now() + min(interval, firstDelay ?? interval),
       repeating: interval,
-      leeway: .milliseconds(50)
+      // A tenth of the interval of leeway lets macOS fold these wake-ups into
+      // others it's already doing.
+      leeway: .milliseconds(max(50, milliseconds / 10))
     )
     source.setEventHandler { [weak self] in self?.tick() }
     source.resume()
@@ -113,12 +149,14 @@ final class SensorStore: ObservableObject {
 
   private func tick() {
     guard let monitor else { return }
-    let sample = monitor.sample()
+    let sample = monitor.sample(detail: foreground ? .full : .light)
     DispatchQueue.main.async { [weak self] in self?.receive(sample) }
   }
 
   private func receive(_ sample: Sample) {
-    objectWillChange.send()
+    if shouldUpdateViews() {
+      objectWillChange.send()
+    }
     self.sample = sample
     history.append(HistoryPoint(sample))
     if history.count > Self.historyLimit {

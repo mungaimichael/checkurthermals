@@ -35,8 +35,7 @@ struct CheckUrThermalsApp: App {
         .environmentObject(fans)
     } label: {
       MenuBarLabel()
-        .environmentObject(settings)
-        .environmentObject(sensors)
+        .environmentObject(AppController.shared.readout)
     }
     .menuBarExtraStyle(.window)
   }
@@ -72,6 +71,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
+    // Sample at full speed and redraw only while a window that shows readings is
+    // actually on screen (opened, uncovered, not minimized).
+    let visibilityEvents: [Notification.Name] = [
+      NSWindow.didChangeOcclusionStateNotification,
+      NSWindow.didBecomeKeyNotification,
+      NSWindow.didResignKeyNotification,
+      NSWindow.willCloseNotification,
+      NSWindow.didMiniaturizeNotification,
+      NSWindow.didDeminiaturizeNotification,
+      NSApplication.didHideNotification,
+      NSApplication.didUnhideNotification,
+    ]
+    for name in visibilityEvents {
+      windowObservers.append(
+        center.addObserver(forName: name, object: nil, queue: .main) { _ in
+          DispatchQueue.main.async { _ = AppController.shared.updateVisibility() }
+        })
+    }
+
     // Settle once after launch, in case no window opened (for example after a
     // restore with the dashboard closed).
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -97,10 +115,13 @@ final class AppController {
   let settings = SettingsStore()
   let sensors = SensorStore()
   let fans = FanControlService()
+  let readout = MenuBarReadout()
   let widgets = WidgetPublisher()
 
   private var started = false
   private var activity: NSObjectProtocol?
+  /// Whether a window that shows readings (dashboard, Settings, menu bar panel) is on screen.
+  private var readingsOnScreen = true
 
   func start() {
     guard !started else { return }
@@ -121,8 +142,12 @@ final class AppController {
       guard let self else { return }
       self.fans.start(hasFans: info.hasFans, settings: self.settings.settings)
     }
+    sensors.shouldUpdateViews = { [weak self] in
+      self?.updateVisibility() ?? true
+    }
     sensors.onSample = { [weak self] sample in
       guard let self else { return }
+      self.readout.update(menuBarReadout(sample, self.settings.settings))
       self.fans.handle(sample: sample, settings: self.settings.settings)
       self.widgets.publish(sample, chip: self.sensors.info?.chip, settings: self.settings.settings)
     }
@@ -130,6 +155,7 @@ final class AppController {
       self?.settings.update { $0.fanMode = .auto }
     }
 
+    readout.update(menuBarReadout(nil, settings.settings))
     sensors.start(intervalMs: settings.settings.intervalMs)
   }
 
@@ -159,6 +185,31 @@ final class AppController {
     }
   }
 
+  /// Rechecks whether any window that shows readings is on screen, and switches
+  /// sampling between full speed and the lighter background rate to match. Called
+  /// on window changes and before each reading, so it can't drift out of step.
+  @discardableResult
+  func updateVisibility() -> Bool {
+    let visible = NSApp.windows.contains(where: Self.showsReadings)
+    guard visible != readingsOnScreen else { return visible }
+    readingsOnScreen = visible
+    sensors.setForeground(visible)
+    // Views that sat out while hidden catch up straight away.
+    if visible { sensors.refreshViews() }
+    return visible
+  }
+
+  /// A window that's on screen and isn't the status item itself (that only shows the
+  /// menu bar readout, which MenuBarReadout feeds separately). The status item's
+  /// window is a menu-bar-height strip at status-bar level; the panel is much taller.
+  private static func showsReadings(_ window: NSWindow) -> Bool {
+    guard window.isVisible, window.occlusionState.contains(.visible) else { return false }
+    let isStatusItem =
+      window.className == "NSStatusBarWindow"
+      || (window.level == .statusBar && window.frame.height <= 50)
+    return !isStatusItem
+  }
+
   /// True for the windows that keep the app in the Dock: the dashboard and Settings.
   /// The menu bar panel (an NSPanel floating above the menu bar) and the status item
   /// (borderless, at status-bar level) are excluded. Counting the panel used to switch
@@ -175,6 +226,11 @@ final class AppController {
     }
     if current.intervalMs != previous.intervalMs {
       sensors.setInterval(current.intervalMs)
+    }
+    if current.menuBarMetric != previous.menuBarMetric
+      || current.temperatureUnit != previous.temperatureUnit
+    {
+      readout.update(menuBarReadout(sensors.sample, current))
     }
     if current.appearance != previous.appearance {
       applyAppearance(current.appearance)

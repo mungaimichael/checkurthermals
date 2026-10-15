@@ -469,9 +469,11 @@ final class FanControlService: ObservableObject {
     } else {
       smoothedTemp = nil
     }
-    if working.controlTemp != smoothedTemp {
-      let temp = smoothedTemp
-      mutate { $0.controlTemp = temp }
+    // Only the Curve controls show the followed temperature. Publishing it in other
+    // modes would redraw every view watching fan control on every reading.
+    let shownTemp = settings.fanMode == .curve ? smoothedTemp.map { ($0 * 10).rounded() / 10 } : nil
+    if working.controlTemp != shownTemp {
+      mutate { $0.controlTemp = shownTemp }
     }
 
     if settings.fanMode == .auto {
