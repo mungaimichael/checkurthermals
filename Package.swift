@@ -25,7 +25,13 @@ let package = Package(
     .executableTarget(
       name: "CheckUrThermalsWidget",
       dependencies: ["WidgetShared"],
-      path: "Sources/Widget"
+      path: "Sources/Widget",
+      linkerSettings: [
+        // App extensions start in Foundation's extension runtime, which then finds
+        // the @main WidgetBundle. Xcode adds this for extension targets; without it
+        // the process runs main(), returns at once, and macOS never sees the widget.
+        .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
+      ]
     ),
     // The SwiftUI app: dashboard window, menu bar extra, settings.
     .executableTarget(
