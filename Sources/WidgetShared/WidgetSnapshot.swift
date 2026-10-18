@@ -21,11 +21,14 @@ public struct WidgetSnapshot: Codable, Equatable {
   /// OSThermalPressureLevel: nominal, moderate, heavy, trapping, sleeping or unknown.
   public var pressure: String
   public var fahrenheit: Bool
+  /// The app's Appearance setting: "light" or "dark", or nil to follow macOS.
+  /// Optional so snapshots written by older builds still read.
+  public var appearance: String?
 
   public init(
     date: Date, chip: String, cpuTemp: Double?, gpuTemp: Double?, cpuUsage: Double?,
     gpuUsage: Double?, packageWatts: Double?, fanRpm: Double?, fanMaxRpm: Double?,
-    pressure: String, fahrenheit: Bool
+    pressure: String, fahrenheit: Bool, appearance: String? = nil
   ) {
     self.date = date
     self.chip = chip
@@ -38,6 +41,7 @@ public struct WidgetSnapshot: Codable, Equatable {
     self.fanMaxRpm = fanMaxRpm
     self.pressure = pressure
     self.fahrenheit = fahrenheit
+    self.appearance = appearance
   }
 
   /// What a sensible widget looks like before the app has ever run.

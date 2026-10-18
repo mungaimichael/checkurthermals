@@ -25,12 +25,15 @@ final class WidgetPublisher {
     var fans: Int?
     var pressure: String
     var fahrenheit: Bool
+    var appearance: String?
   }
 
-  /// Call on the main thread with each new sample.
-  func publish(_ sample: Sample, chip: String?, settings: AppSettings) {
+  /// Call on the main thread with each new sample. `immediately` skips the write
+  /// and redraw spacing, for settings the widget shows (unit, appearance): those
+  /// are rare and the person is looking for the change.
+  func publish(_ sample: Sample, chip: String?, settings: AppSettings, immediately: Bool = false) {
     let now = Date()
-    guard now.timeIntervalSince(lastWrite) >= Self.writeInterval else { return }
+    guard immediately || now.timeIntervalSince(lastWrite) >= Self.writeInterval else { return }
     lastWrite = now
 
     let fastest = sample.fans.max { $0.rpm < $1.rpm }
@@ -45,15 +48,19 @@ final class WidgetPublisher {
       fanRpm: fastest?.rpm,
       fanMaxRpm: fastest?.maxRpm,
       pressure: sample.throttle.pressureLevel,
-      fahrenheit: settings.temperatureUnit == .fahrenheit)
+      fahrenheit: settings.temperatureUnit == .fahrenheit,
+      appearance: settings.appearance == .system ? nil : settings.appearance.rawValue)
 
     let shown = Shown(
       cpu: snapshot.cpuTemp.map { Int(($0 / 3).rounded()) },  // 3 °C steps
       gpu: snapshot.gpuTemp.map { Int(($0 / 3).rounded()) },
       fans: snapshot.fanRpm.map { $0 < 1 ? 0 : 1 + Int(($0 / 500).rounded()) },
       pressure: snapshot.pressure,
-      fahrenheit: snapshot.fahrenheit)
-    let reload = shown != lastShown && now.timeIntervalSince(lastReload) >= Self.reloadInterval
+      fahrenheit: snapshot.fahrenheit,
+      appearance: snapshot.appearance)
+    let reload =
+      shown != lastShown
+      && (immediately || now.timeIntervalSince(lastReload) >= Self.reloadInterval)
     if reload {
       lastShown = shown
       lastReload = now

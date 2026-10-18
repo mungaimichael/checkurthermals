@@ -235,6 +235,13 @@ final class AppController {
     if current.appearance != previous.appearance {
       applyAppearance(current.appearance)
     }
+    if current.appearance != previous.appearance
+      || current.temperatureUnit != previous.temperatureUnit,
+      let sample = sensors.sample
+    {
+      // Show the new look or unit on the widget now, not at its next scheduled redraw.
+      widgets.publish(sample, chip: sensors.info?.chip, settings: current, immediately: true)
+    }
     if current.fanMode != previous.fanMode
       || current.fanManualPercent != previous.fanManualPercent
       || current.fanCurve != previous.fanCurve

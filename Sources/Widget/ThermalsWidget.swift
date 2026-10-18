@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import WidgetKit
 import WidgetShared
@@ -57,8 +56,18 @@ struct SnapshotProvider: TimelineProvider {
 struct ThermalsWidgetView: View {
   let entry: SnapshotEntry
   @Environment(\.widgetFamily) private var family
+  @Environment(\.widgetRenderingMode) private var renderingMode
+  @Environment(\.colorScheme) private var systemScheme
 
   var body: some View {
+    // In full colour the widget takes the app's Light or Dark choice. When macOS
+    // dims desktop widgets (vibrant) or tints them (accented), it draws the
+    // background itself to match the desktop, so the widget follows the system there.
+    let scheme =
+      renderingMode == .fullColor
+      ? Thermals.colorScheme(entry.snapshot?.appearance) ?? systemScheme
+      : systemScheme
+
     Group {
       if let snapshot = entry.snapshot {
         if family == .systemMedium {
@@ -70,7 +79,9 @@ struct ThermalsWidgetView: View {
         NoReadings()
       }
     }
-    .containerBackground(.background, for: .widget)
+    .environment(\.colorScheme, scheme)
+    // Passed explicitly: the container background sits outside the override above.
+    .containerBackground(WidgetPalette.card(scheme), for: .widget)
   }
 }
 
@@ -166,6 +177,7 @@ private struct TemperatureRing: View {
   let fahrenheit: Bool
   var lineWidth: CGFloat = 7
   var numeralSize: CGFloat = 26
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     let text = Thermals.degrees(celsius, fahrenheit: fahrenheit)
@@ -176,7 +188,7 @@ private struct TemperatureRing: View {
       Text(text)
         .font(.system(size: numeralSize, weight: .light))
         .monospacedDigit()
-        .foregroundStyle(Thermals.isHot(celsius) ? WidgetPalette.hot : Color.primary)
+        .foregroundStyle(Thermals.isHot(celsius) ? WidgetPalette.hot(scheme) : Color.primary)
         .contentTransition(.numericText(value: celsius ?? 0))
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -199,6 +211,7 @@ private struct RingGauge: View {
   /// 0...1 along the scale, or nil while there's no reading.
   let fraction: Double?
   let lineWidth: CGFloat
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     let style = StrokeStyle(lineWidth: lineWidth, lineCap: .round)
@@ -209,18 +222,20 @@ private struct RingGauge: View {
       if let fraction {
         Circle()
           .trim(from: 0, to: 0.75 * max(0.015, fraction))
-          // Starts a little before 0° so the round cap at the start stays blue.
-          .stroke(
-            AngularGradient(
-              colors: [WidgetPalette.cool, WidgetPalette.mid, WidgetPalette.hot],
-              center: .center, startAngle: .degrees(-15), endAngle: .degrees(270)),
-            style: style)
+          .stroke(gradient, style: style)
           .widgetAccentable()
       }
     }
     // Trim runs clockwise from 3 o'clock; turn it so the gap sits at the bottom.
     .rotationEffect(.degrees(135))
     .padding(lineWidth / 2)
+  }
+
+  /// Starts a little before 0° so the round cap at the start stays blue.
+  private var gradient: AngularGradient {
+    AngularGradient(
+      colors: [WidgetPalette.cool(scheme), WidgetPalette.mid(scheme), WidgetPalette.hot(scheme)],
+      center: .center, startAngle: .degrees(-15), endAngle: .degrees(270))
   }
 }
 
@@ -296,12 +311,21 @@ enum Thermals {
 
   static func pressure(_ level: String) -> (label: String, color: Color) {
     switch level {
-    case "nominal": return ("Nominal", Color(nsColor: .systemGreen))
-    case "moderate": return ("Moderate", Color(nsColor: .systemYellow))
-    case "heavy": return ("Heavy", Color(nsColor: .systemOrange))
-    case "trapping": return ("Trapping", Color(nsColor: .systemRed))
-    case "sleeping": return ("Sleeping", Color(nsColor: .systemRed))
+    case "nominal": return ("Nominal", Color.green)
+    case "moderate": return ("Moderate", Color.yellow)
+    case "heavy": return ("Heavy", Color.orange)
+    case "trapping": return ("Trapping", Color.red)
+    case "sleeping": return ("Sleeping", Color.red)
     default: return ("Unknown", Color.secondary)
+    }
+  }
+
+  /// The app's Appearance setting, as the snapshot carries it.
+  static func colorScheme(_ appearance: String?) -> ColorScheme? {
+    switch appearance {
+    case "light": return .light
+    case "dark": return .dark
+    default: return nil
     }
   }
 
@@ -312,20 +336,23 @@ enum Thermals {
   }
 }
 
-/// The app's dial colours (Palette.dialCool / dialMid / dialHot in Theme.swift).
+/// The app's dial colours (Palette.dialCool / dialMid / dialHot in Theme.swift),
+/// picked for the scheme the widget is drawn in, so they follow the app's Light /
+/// Dark choice too instead of depending on how a dynamic NSColor resolves inside
+/// a widget.
 enum WidgetPalette {
-  static let cool = Color(nsColor: .systemBlue)
-  static let mid = Color(nsColor: dynamic(light: 0x9061C2, dark: 0xA57AD6))
-  static let hot = Color(nsColor: dynamic(light: 0xF0443A, dark: 0xFF5A4F))
+  static func cool(_ scheme: ColorScheme) -> Color { srgb(scheme == .dark ? 0x0A84FF : 0x007AFF) }
+  static func mid(_ scheme: ColorScheme) -> Color { srgb(scheme == .dark ? 0xA57AD6 : 0x9061C2) }
+  static func hot(_ scheme: ColorScheme) -> Color { srgb(scheme == .dark ? 0xFF5A4F : 0xF0443A) }
 
-  private static func dynamic(light: UInt32, dark: UInt32) -> NSColor {
-    NSColor(name: nil) { appearance in
-      let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-      return NSColor(
-        srgbRed: CGFloat((hex >> 16) & 0xff) / 255,
-        green: CGFloat((hex >> 8) & 0xff) / 255,
-        blue: CGFloat(hex & 0xff) / 255,
-        alpha: 1)
-    }
+  /// The widget card: near-white, or charcoal in dark mode.
+  static func card(_ scheme: ColorScheme) -> Color { srgb(scheme == .dark ? 0x1E1E21 : 0xFBFBFD) }
+
+  private static func srgb(_ hex: UInt32) -> Color {
+    Color(
+      .sRGB,
+      red: Double((hex >> 16) & 0xff) / 255,
+      green: Double((hex >> 8) & 0xff) / 255,
+      blue: Double(hex & 0xff) / 255)
   }
 }
