@@ -74,6 +74,8 @@ Right-click the desktop, choose **Edit Widgets…**, search for **CheckUrThermal
 
 The widget shows what the app reads, so the app needs to be running (it lives in the menu bar). macOS doesn't let widgets update live: the app asks for a refresh when a reading changes noticeably, at most every couple of minutes, and macOS may space refreshes out further. The medium widget shows the time of its reading. If the app has quit, the dials fade and show when the reading was taken.
 
+In full colour the widget follows the app's **Appearance** setting (System, Light or Dark), and its background takes a soft tint from the hottest reading: blue while cool, purple when warm, red when hot. While you're working in an app, macOS dims desktop widgets to grey so they blend into the wallpaper, and draws that dimmed look itself to match the desktop. To keep widgets in colour all the time, open **System Settings → Desktop & Dock** and set **Widget style** to **Full-color**.
+
 ### Update
 
 Download the newest DMG and drag the app into Applications again, replacing the old copy. If you built from source:

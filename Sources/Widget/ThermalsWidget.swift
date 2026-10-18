@@ -80,8 +80,47 @@ struct ThermalsWidgetView: View {
       }
     }
     .environment(\.colorScheme, scheme)
-    // Passed explicitly: the container background sits outside the override above.
-    .containerBackground(WidgetPalette.card(scheme), for: .widget)
+    .containerBackground(for: .widget) {
+      WidgetBackground(entry: entry, family: family, scheme: scheme)
+    }
+  }
+}
+
+/// The card behind the readings: plain, with a soft wash of the hottest reading's
+/// colour behind the dials (blue while cool, purple when warm, red when hot), so the
+/// widget says how things are going before you read a number. macOS only shows it in
+/// full colour; dimmed, it swaps in its own glass.
+private struct WidgetBackground: View {
+  let entry: SnapshotEntry
+  let family: WidgetFamily
+  /// Passed in rather than read from the environment: the container background
+  /// sits outside the app's Light / Dark override.
+  let scheme: ColorScheme
+
+  var body: some View {
+    let medium = family == .systemMedium
+    ZStack {
+      WidgetPalette.card(scheme)
+      if let hottest {
+        RadialGradient(
+          colors: [
+            WidgetPalette.tone(Thermals.fraction(hottest), scheme)
+              .opacity(scheme == .dark ? 0.2 : 0.12),
+            .clear,
+          ],
+          center: medium ? UnitPoint(x: 0.32, y: 0.5) : UnitPoint(x: 0.5, y: 0.4),
+          startRadius: 0,
+          endRadius: medium ? 170 : 110)
+      }
+    }
+  }
+
+  /// The hotter of CPU and GPU; nil when there's nothing current to show.
+  private var hottest: Double? {
+    guard let snapshot = entry.snapshot, !Thermals.isStale(snapshot, at: entry.date) else {
+      return nil
+    }
+    return [snapshot.cpuTemp, snapshot.gpuTemp].compactMap { $0 }.max()
   }
 }
 
@@ -104,7 +143,7 @@ private struct SmallThermals: View {
           AsOf(date: snapshot.date)
           Spacer(minLength: 0)
         } else {
-          PressureDot(level: snapshot.pressure)
+          PressureMark(level: snapshot.pressure)
           Text("GPU \(Thermals.degrees(snapshot.gpuTemp, fahrenheit: snapshot.fahrenheit))")
           Spacer(minLength: 4)
           Text(Thermals.fans(snapshot))
@@ -139,7 +178,7 @@ private struct MediumThermals: View {
         Reading(label: "Power", value: Thermals.watts(snapshot.packageWatts))
         Reading(label: "Fans", value: Thermals.fans(snapshot))
         HStack(spacing: 5) {
-          PressureDot(level: snapshot.pressure)
+          PressureMark(level: snapshot.pressure)
           Text(pressure.label)
             .font(.system(size: 12, weight: .medium))
         }
@@ -177,18 +216,23 @@ private struct TemperatureRing: View {
   let fahrenheit: Bool
   var lineWidth: CGFloat = 7
   var numeralSize: CGFloat = 26
+  @Environment(\.widgetRenderingMode) private var renderingMode
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     let text = Thermals.degrees(celsius, fahrenheit: fahrenheit)
+    let hot = Thermals.isHot(celsius)
+    let fullColor = renderingMode == .fullColor
 
     ZStack {
       RingGauge(fraction: celsius.map(Thermals.fraction), lineWidth: lineWidth)
 
       Text(text)
-        .font(.system(size: numeralSize, weight: .light))
+        // Hot readings turn red in full colour. Dimmed, colour is gone, so they turn
+        // heavier instead.
+        .font(.system(size: numeralSize, weight: hot && !fullColor ? .medium : .light))
         .monospacedDigit()
-        .foregroundStyle(Thermals.isHot(celsius) ? WidgetPalette.hot(scheme) : Color.primary)
+        .foregroundStyle(hot && fullColor ? WidgetPalette.hot(scheme) : Color.primary)
         .contentTransition(.numericText(value: celsius ?? 0))
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -211,18 +255,22 @@ private struct RingGauge: View {
   /// 0...1 along the scale, or nil while there's no reading.
   let fraction: Double?
   let lineWidth: CGFloat
+  @Environment(\.widgetRenderingMode) private var renderingMode
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     let style = StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+    let fullColor = renderingMode == .fullColor
     ZStack {
       Circle()
         .trim(from: 0, to: 0.75)
-        .stroke(Color.primary.opacity(0.1), style: style)
+        // Dimmed, the arc and track differ only in brightness, so the track needs to
+        // be visible enough to read as a scale.
+        .stroke(Color.primary.opacity(fullColor ? 0.1 : 0.22), style: style)
       if let fraction {
         Circle()
           .trim(from: 0, to: 0.75 * max(0.015, fraction))
-          .stroke(gradient, style: style)
+          .stroke(fullColor ? AnyShapeStyle(gradient) : AnyShapeStyle(Color.primary), style: style)
           .widgetAccentable()
       }
     }
@@ -257,14 +305,32 @@ private struct Reading: View {
   }
 }
 
-private struct PressureDot: View {
+/// Thermal pressure at a glance: a dot while it's nominal, a warning triangle once
+/// macOS starts holding performance back. The shape carries the meaning, so it still
+/// reads when the widget is dimmed and the colour is gone.
+private struct PressureMark: View {
   let level: String
+  @Environment(\.widgetRenderingMode) private var renderingMode
 
   var body: some View {
-    Circle()
-      .fill(Thermals.pressure(level).color)
-      .frame(width: 7, height: 7)
-      .accessibilityLabel("Thermal pressure \(Thermals.pressure(level).label)")
+    let pressure = Thermals.pressure(level)
+    Group {
+      if pressure.elevated {
+        Image(systemName: "exclamationmark.triangle.fill")
+          .font(.system(size: 9, weight: .bold))
+      } else {
+        Circle().frame(width: 7, height: 7)
+      }
+    }
+    .foregroundStyle(style(for: pressure))
+    .accessibilityLabel("Thermal pressure \(pressure.label)")
+  }
+
+  private func style(for pressure: Thermals.Pressure) -> AnyShapeStyle {
+    if renderingMode == .fullColor { return AnyShapeStyle(pressure.color) }
+    return pressure.elevated
+      ? AnyShapeStyle(HierarchicalShapeStyle.primary)
+      : AnyShapeStyle(HierarchicalShapeStyle.secondary)
   }
 }
 
@@ -309,14 +375,21 @@ enum Thermals {
     return String(format: "%.1f W", watts)
   }
 
-  static func pressure(_ level: String) -> (label: String, color: Color) {
+  struct Pressure {
+    let label: String
+    let color: Color
+    /// macOS is holding performance back for heat.
+    var elevated = true
+  }
+
+  static func pressure(_ level: String) -> Pressure {
     switch level {
-    case "nominal": return ("Nominal", Color.green)
-    case "moderate": return ("Moderate", Color.yellow)
-    case "heavy": return ("Heavy", Color.orange)
-    case "trapping": return ("Trapping", Color.red)
-    case "sleeping": return ("Sleeping", Color.red)
-    default: return ("Unknown", Color.secondary)
+    case "nominal": return Pressure(label: "Nominal", color: .green, elevated: false)
+    case "moderate": return Pressure(label: "Moderate", color: .yellow)
+    case "heavy": return Pressure(label: "Heavy", color: .orange)
+    case "trapping": return Pressure(label: "Trapping", color: .red)
+    case "sleeping": return Pressure(label: "Sleeping", color: .red)
+    default: return Pressure(label: "Unknown", color: .secondary, elevated: false)
     }
   }
 
@@ -347,6 +420,12 @@ enum WidgetPalette {
 
   /// The widget card: near-white, or charcoal in dark mode.
   static func card(_ scheme: ColorScheme) -> Color { srgb(scheme == .dark ? 0x1E1E21 : 0xFBFBFD) }
+
+  /// Blue, purple or red for where a reading sits on the scale.
+  static func tone(_ fraction: Double, _ scheme: ColorScheme) -> Color {
+    if fraction >= 0.8 { return hot(scheme) }
+    return fraction >= 0.45 ? mid(scheme) : cool(scheme)
+  }
 
   private static func srgb(_ hex: UInt32) -> Color {
     Color(
